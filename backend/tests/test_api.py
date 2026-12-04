@@ -1,0 +1,170 @@
+import json
+import subprocess
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from backend.app.main import app
+from backend.app.scanner import SCAN_TIMEOUT_SECONDS, _parse_trivy_output
+from backend.app.schemas import MAX_DOCKERFILE_BYTES
+
+client = TestClient(app)
+
+
+SAMPLE_TRIVY_JSON = {
+    "SchemaVersion": 2,
+    "ArtifactName": "/tmp/cloudguard_mock",
+    "ArtifactType": "filesystem",
+    "Results": [
+        {
+            "Target": "Dockerfile",
+            "Class": "config",
+            "Type": "dockerfile",
+            "Misconfigurations": [
+                {
+                    "ID": "DS026",
+                    "Title": "No HEALTHCHECK defined",
+                    "Description": "You should add HEALTHCHECK instruction in your docker container images.",
+                    "Resolution": "Add HEALTHCHECK instruction in Dockerfile",
+                    "Severity": "LOW",
+                    "Status": "FAIL",
+                },
+                {
+                    "ID": "DS002",
+                    "Title": "Image user should not be 'root'",
+                    "Description": "Running containers with 'root' user can lead to a container escape.",
+                    "Resolution": "Add 'USER <non root user name>' line to the Dockerfile",
+                    "Severity": "HIGH",
+                    "Status": "FAIL",
+                },
+                {
+                    "ID": "DS001",
+                    "Title": "Using ':latest' tag",
+                    "Description": "Using a specific version tag makes builds reproducible.",
+                    "Resolution": "Specify a fixed image tag instead of ':latest'",
+                    "Severity": "MEDIUM",
+                    "Status": "FAIL",
+                },
+                {
+                    "ID": "DS029",
+                    "Title": "Secret hardcoded in ENV",
+                    "Description": "Secrets should not be stored in Dockerfile ENV instructions.",
+                    "Resolution": "Pass secrets at runtime instead of baking them into the image.",
+                    "Severity": "CRITICAL",
+                    "Status": "FAIL",
+                },
+                {
+                    "ID": "DS099",
+                    "Title": "Passed check that must be ignored",
+                    "Description": "This check passed and should not appear in findings.",
+                    "Resolution": "No action needed",
+                    "Severity": "HIGH",
+                    "Status": "PASS",
+                },
+            ],
+        }
+    ],
+}
+
+
+def test_health_returns_200_ok() -> None:
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_scan_rejects_empty_and_whitespace_content() -> None:
+    for invalid_content in ("", "   ", "\n\t  \n"):
+        response = client.post("/scan", json={"content": invalid_content})
+        assert response.status_code in (400, 422)
+
+
+def test_scan_rejects_payload_larger_than_50kb_ascii() -> None:
+    oversized_dockerfile = "A" * (MAX_DOCKERFILE_BYTES + 1)
+    response = client.post("/scan", json={"content": oversized_dockerfile})
+    assert response.status_code in (400, 422)
+
+
+def test_scan_rejects_payload_larger_than_50kb_utf8_bytes() -> None:
+    # Cada carácter "á" ocupa 2 bytes en UTF-8: 26.000 caracteres = 52.000 bytes (> 50 KB)
+    oversized_utf8 = "á" * 26_000
+    assert len(oversized_utf8) < MAX_DOCKERFILE_BYTES
+    assert len(oversized_utf8.encode("utf-8")) > MAX_DOCKERFILE_BYTES
+
+    response = client.post("/scan", json={"content": oversized_utf8})
+    assert response.status_code in (400, 422)
+
+
+def test_parse_trivy_output_counts_and_sorts_findings() -> None:
+    parsed = _parse_trivy_output(json.dumps(SAMPLE_TRIVY_JSON))
+
+    assert parsed.total_findings == 4
+    assert parsed.severity_counts.CRITICAL == 1
+    assert parsed.severity_counts.HIGH == 1
+    assert parsed.severity_counts.MEDIUM == 1
+    assert parsed.severity_counts.LOW == 1
+
+    # Orden esperado: CRITICAL -> HIGH -> MEDIUM -> LOW (y el check PASS ignorado)
+    assert [finding.id for finding in parsed.findings] == [
+        "DS029",
+        "DS002",
+        "DS001",
+        "DS026",
+    ]
+    assert parsed.findings[0].severity == "CRITICAL"
+    assert parsed.findings[1].resolution == "Add 'USER <non root user name>' line to the Dockerfile"
+
+
+def test_scan_endpoint_with_mocked_trivy_subprocess() -> None:
+    mock_completed = subprocess.CompletedProcess(
+        args=["trivy", "config", "--format", "json", "--quiet", "/tmp/mock"],
+        returncode=0,
+        stdout=json.dumps(SAMPLE_TRIVY_JSON),
+        stderr="",
+    )
+
+    with patch("backend.app.scanner.subprocess.run", return_value=mock_completed) as mock_run:
+        response = client.post(
+            "/scan",
+            json={"content": "FROM ubuntu:latest\nUSER root\n"},
+        )
+
+    assert response.status_code == 200
+    body = response.json()
+
+    assert body["total_findings"] == 4
+    assert body["severity_counts"] == {
+        "CRITICAL": 1,
+        "HIGH": 1,
+        "MEDIUM": 1,
+        "LOW": 1,
+    }
+    assert len(body["findings"]) == 4
+    assert body["findings"][0]["id"] == "DS029"
+    assert body["findings"][0]["severity"] == "CRITICAL"
+
+    # Verifica que subprocess.run se ejecuta de forma segura (lista de args, sin shell y timeout 15s)
+    mock_run.assert_called_once()
+    called_args, called_kwargs = mock_run.call_args
+    command = called_args[0]
+    assert isinstance(command, list)
+    assert command[:4] == ["trivy", "config", "--format", "json"]
+    assert called_kwargs["shell"] is False
+    assert called_kwargs["timeout"] == SCAN_TIMEOUT_SECONDS
+
+
+def test_scan_endpoint_handles_trivy_timeout() -> None:
+    with patch(
+        "backend.app.scanner.subprocess.run",
+        side_effect=subprocess.TimeoutExpired(cmd=["trivy"], timeout=SCAN_TIMEOUT_SECONDS),
+    ):
+        response = client.post("/scan", json={"content": "FROM python:3.12-slim\n"})
+
+    assert response.status_code == 504
+
+
+def test_scan_endpoint_handles_missing_trivy_binary() -> None:
+    with patch("backend.app.scanner.subprocess.run", side_effect=FileNotFoundError()):
+        response = client.post("/scan", json={"content": "FROM python:3.12-slim\n"})
+
+    assert response.status_code == 503
