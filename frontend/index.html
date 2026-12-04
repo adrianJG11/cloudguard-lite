@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CloudGuard Lite — Auditoría de Seguridad de Dockerfiles</title>
+  <title>CloudGuard Lite — Auditoría de Seguridad y Rendimiento de Dockerfiles</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -26,27 +26,17 @@
       },
     };
   </script>
-  <style>
-    /* Mejora visual para el indicador de apertura en <details> */
-    details > summary {
-      list-style: none;
-    }
-    details > summary::-webkit-details-marker {
-      display: none;
-    }
-    details[open] .chevron-icon {
-      transform: rotate(180deg);
-    }
-  </style>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="/static/app.js" defer></script>
 </head>
 <body class="min-h-screen bg-slate-950 text-slate-100 antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
-  <!-- Fondo sutil estilo DevSecOps -->
+  <!-- Fondo ambiental DevSecOps -->
   <div class="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
     <div class="absolute -top-40 left-1/2 h-96 w-[48rem] -translate-x-1/2 rounded-full bg-cyan-500/10 blur-3xl"></div>
     <div class="absolute bottom-0 right-0 h-80 w-80 rounded-full bg-indigo-500/10 blur-3xl"></div>
   </div>
 
-  <!-- Barra superior -->
+  <!-- Cabecera -->
   <header class="sticky top-0 z-20 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md">
     <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
       <div class="flex items-center gap-3">
@@ -61,7 +51,7 @@
             CloudGuard <span class="text-cyan-400">Lite</span>
           </h1>
           <p class="text-xs text-slate-400">
-            Dashboard DevSecOps · Análisis estático de Dockerfiles con Trivy
+            Auditor DevSecOps · Seguridad con Trivy + Optimización de caché y tamaño
           </p>
         </div>
       </div>
@@ -69,6 +59,28 @@
   </header>
 
   <main class="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
+    <!-- Resumen visual de capacidades -->
+    <section aria-label="Qué analiza CloudGuard Lite" class="grid gap-3 sm:grid-cols-3">
+      <div class="rounded-xl border border-slate-800/90 bg-slate-900/60 p-4">
+        <p class="text-xs font-semibold uppercase tracking-wider text-red-400">Seguridad · Trivy</p>
+        <p class="mt-1 text-xs leading-relaxed text-slate-300">
+          Detecta ejecución como <code class="font-mono text-slate-200">root</code>, tags <code class="font-mono text-slate-200">:latest</code>, secretos en <code class="font-mono text-slate-200">ENV</code>, puertos peligrosos y falta de <code class="font-mono text-slate-200">HEALTHCHECK</code>.
+        </p>
+      </div>
+      <div class="rounded-xl border border-slate-800/90 bg-slate-900/60 p-4">
+        <p class="text-xs font-semibold uppercase tracking-wider text-cyan-400">Rendimiento y Caché</p>
+        <p class="mt-1 text-xs leading-relaxed text-slate-300">
+          Detecta <code class="font-mono text-slate-200">COPY . .</code> antes de instalar dependencias, imágenes base pesadas, cachés sin limpiar (<code class="font-mono text-slate-200">pip</code>/<code class="font-mono text-slate-200">uv</code>/<code class="font-mono text-slate-200">apt</code>) y compiladores en producción.
+        </p>
+      </div>
+      <div class="rounded-xl border border-slate-800/90 bg-slate-900/60 p-4">
+        <p class="text-xs font-semibold uppercase tracking-wider text-emerald-400">Nota y Soluciones</p>
+        <p class="mt-1 text-xs leading-relaxed text-slate-300">
+          Calcula una puntuación global <code class="font-mono text-slate-200">A–F (0–100)</code>, indica la línea exacta de cada cuello de botella y propone el arreglo concreto.
+        </p>
+      </div>
+    </section>
+
     <!-- Panel del editor -->
     <section aria-labelledby="editor-heading" class="rounded-2xl border border-slate-800 bg-slate-900/75 p-5 shadow-2xl shadow-black/40 sm:p-6">
       <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -77,7 +89,7 @@
             Contenido del Dockerfile
           </h2>
           <p class="text-xs text-slate-400">
-            Pega tu Dockerfile en texto plano para detectar vulnerabilidades y errores de configuración (máx. 50 KB).
+            Pega tu Dockerfile en texto plano o carga una plantilla de prueba para comparar resultados (máx. 50 KB).
           </p>
         </div>
 
@@ -85,12 +97,20 @@
           <button
             id="load-example-btn"
             type="button"
-            class="inline-flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs font-medium text-amber-300 transition hover:border-amber-400/50 hover:bg-amber-500/20 focus:outline-none focus:ring-2 focus:ring-amber-400/50"
+            class="inline-flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-300 transition hover:border-amber-400/50 hover:bg-amber-500/20 focus:outline-none focus:ring-2 focus:ring-amber-400/50"
           >
             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
             </svg>
             Cargar ejemplo vulnerable
+          </button>
+
+          <button
+            id="load-optimized-btn"
+            type="button"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-300 transition hover:border-emerald-400/50 hover:bg-emerald-500/20 focus:outline-none focus:ring-2 focus:ring-emerald-400/50"
+          >
+            Cargar ejemplo optimizado
           </button>
 
           <button
@@ -165,18 +185,55 @@
           <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
         </svg>
       </div>
-      <p class="mt-4 text-sm font-medium text-white">Ejecutando análisis estático con Trivy...</p>
-      <p class="mt-1 text-xs text-slate-400">Evaluando buenas prácticas de seguridad y posibles misconfigurations.</p>
+      <p class="mt-4 text-sm font-medium text-white">Ejecutando auditoría de seguridad y rendimiento...</p>
+      <p class="mt-1 text-xs text-slate-400">Analizando misconfigurations con Trivy y reglas de caché/tamaño.</p>
     </section>
 
     <!-- Zona de resultados -->
     <section id="results-section" aria-labelledby="results-heading" class="hidden space-y-6">
-      <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+      <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 id="results-heading" class="text-lg font-semibold text-white">
             Resultados de la auditoría
           </h2>
           <p id="results-subtitle" class="text-xs text-slate-400"></p>
+        </div>
+
+        <!-- Puntuación global -->
+        <div id="score-card" class="inline-flex items-center gap-3 self-start rounded-2xl border border-slate-700 bg-slate-900/90 px-4 py-2.5 sm:self-auto">
+          <div id="grade-badge" class="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-500/40 bg-emerald-500/15 font-mono text-xl font-bold text-emerald-300">
+            A
+          </div>
+          <div>
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Salud del Dockerfile</p>
+            <p id="score-value" class="font-mono text-sm font-semibold text-white">100 / 100</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pestañas: Seguridad vs Rendimiento y Caché -->
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+        <div class="inline-flex rounded-xl border border-slate-800 bg-slate-900/80 p-1" role="tablist" aria-label="Tipo de análisis">
+          <button
+            id="tab-security-btn"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            class="inline-flex items-center gap-2 rounded-lg bg-cyan-500/15 px-3.5 py-1.5 text-xs font-semibold text-cyan-200 transition"
+          >
+            <span>Seguridad (Trivy)</span>
+            <span id="tab-security-count" class="rounded-full bg-slate-950 px-2 py-0.5 font-mono text-[11px] text-slate-200">0</span>
+          </button>
+          <button
+            id="tab-perf-btn"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            class="inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold text-slate-400 transition hover:text-white"
+          >
+            <span>Rendimiento y Caché</span>
+            <span id="tab-perf-count" class="rounded-full bg-slate-950 px-2 py-0.5 font-mono text-[11px] text-slate-300">0</span>
+          </button>
         </div>
 
         <!-- Filtros rápidos por severidad -->
@@ -199,493 +256,91 @@
         </div>
       </div>
 
-      <!-- Tarjetas resumen por severidad -->
-      <div class="grid grid-cols-2 gap-4 lg:grid-cols-5">
-        <!-- CRITICAL (Rojo) -->
-        <div class="rounded-2xl border border-red-500/35 bg-gradient-to-b from-red-950/60 to-slate-900/90 p-4 shadow-lg shadow-red-950/20">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold uppercase tracking-wider text-red-400">CRITICAL</span>
-            <span class="h-2.5 w-2.5 rounded-full bg-red-500 shadow-sm shadow-red-500"></span>
+      <!-- Panel Seguridad -->
+      <div id="security-panel" class="space-y-6">
+        <div class="grid grid-cols-2 gap-4 lg:grid-cols-5">
+          <div class="rounded-2xl border border-red-500/35 bg-gradient-to-b from-red-950/60 to-slate-900/90 p-4 shadow-lg shadow-red-950/20">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold uppercase tracking-wider text-red-400">CRITICAL</span>
+              <span class="h-2.5 w-2.5 rounded-full bg-red-500 shadow-sm shadow-red-500"></span>
+            </div>
+            <p id="count-critical" class="mt-3 font-mono text-3xl font-bold text-red-300">0</p>
+            <p class="mt-1 text-[11px] text-red-200/70">Riesgo crítico inmediato</p>
           </div>
-          <p id="count-critical" class="mt-3 font-mono text-3xl font-bold text-red-300">0</p>
-          <p class="mt-1 text-[11px] text-red-200/70">Riesgo crítico inmediato</p>
+
+          <div class="rounded-2xl border border-orange-500/35 bg-gradient-to-b from-orange-950/55 to-slate-900/90 p-4 shadow-lg shadow-orange-950/20">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold uppercase tracking-wider text-orange-400">HIGH</span>
+              <span class="h-2.5 w-2.5 rounded-full bg-orange-500 shadow-sm shadow-orange-500"></span>
+            </div>
+            <p id="count-high" class="mt-3 font-mono text-3xl font-bold text-orange-300">0</p>
+            <p class="mt-1 text-[11px] text-orange-200/70">Prioridad alta de corrección</p>
+          </div>
+
+          <div class="rounded-2xl border border-yellow-500/35 bg-gradient-to-b from-yellow-950/50 to-slate-900/90 p-4 shadow-lg shadow-yellow-950/20">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold uppercase tracking-wider text-yellow-400">MEDIUM</span>
+              <span class="h-2.5 w-2.5 rounded-full bg-yellow-400 shadow-sm shadow-yellow-400"></span>
+            </div>
+            <p id="count-medium" class="mt-3 font-mono text-3xl font-bold text-yellow-300">0</p>
+            <p class="mt-1 text-[11px] text-yellow-200/70">Endurecimiento recomendado</p>
+          </div>
+
+          <div class="rounded-2xl border border-sky-500/30 bg-gradient-to-b from-sky-950/45 to-slate-900/90 p-4 shadow-lg shadow-sky-950/20">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold uppercase tracking-wider text-sky-400">LOW</span>
+              <span class="h-2.5 w-2.5 rounded-full bg-sky-400"></span>
+            </div>
+            <p id="count-low" class="mt-3 font-mono text-3xl font-bold text-sky-300">0</p>
+            <p class="mt-1 text-[11px] text-sky-200/70">Mejora de buenas prácticas</p>
+          </div>
+
+          <div class="col-span-2 rounded-2xl border border-slate-700/80 bg-slate-900/90 p-4 shadow-lg lg:col-span-1">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">TOTAL</span>
+              <span class="h-2.5 w-2.5 rounded-full bg-cyan-400"></span>
+            </div>
+            <p id="count-total" class="mt-3 font-mono text-3xl font-bold text-white">0</p>
+            <p class="mt-1 text-[11px] text-slate-400">Hallazgos detectados</p>
+          </div>
         </div>
 
-        <!-- HIGH (Naranja) -->
-        <div class="rounded-2xl border border-orange-500/35 bg-gradient-to-b from-orange-950/55 to-slate-900/90 p-4 shadow-lg shadow-orange-950/20">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold uppercase tracking-wider text-orange-400">HIGH</span>
-            <span class="h-2.5 w-2.5 rounded-full bg-orange-500 shadow-sm shadow-orange-500"></span>
+        <div id="clean-state" class="hidden rounded-2xl border border-emerald-500/30 bg-emerald-950/30 p-8 text-center">
+          <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-emerald-500/40 bg-emerald-500/10 text-emerald-400">
+            <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
           </div>
-          <p id="count-high" class="mt-3 font-mono text-3xl font-bold text-orange-300">0</p>
-          <p class="mt-1 text-[11px] text-orange-200/70">Prioridad alta de corrección</p>
+          <h3 class="mt-3 text-base font-semibold text-emerald-300">Sin hallazgos de seguridad</h3>
+          <p class="mt-1 text-xs text-emerald-200/80">
+            Trivy no ha detectado vulnerabilidades ni misconfigurations en el Dockerfile analizado.
+          </p>
         </div>
 
-        <!-- MEDIUM (Amarillo) -->
-        <div class="rounded-2xl border border-yellow-500/35 bg-gradient-to-b from-yellow-950/50 to-slate-900/90 p-4 shadow-lg shadow-yellow-950/20">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold uppercase tracking-wider text-yellow-400">MEDIUM</span>
-            <span class="h-2.5 w-2.5 rounded-full bg-yellow-400 shadow-sm shadow-yellow-400"></span>
-          </div>
-          <p id="count-medium" class="mt-3 font-mono text-3xl font-bold text-yellow-300">0</p>
-          <p class="mt-1 text-[11px] text-yellow-200/70">Endurecimiento recomendado</p>
-        </div>
-
-        <!-- LOW (Azul) -->
-        <div class="rounded-2xl border border-sky-500/30 bg-gradient-to-b from-sky-950/45 to-slate-900/90 p-4 shadow-lg shadow-sky-950/20">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold uppercase tracking-wider text-sky-400">LOW</span>
-            <span class="h-2.5 w-2.5 rounded-full bg-sky-400"></span>
-          </div>
-          <p id="count-low" class="mt-3 font-mono text-3xl font-bold text-sky-300">0</p>
-          <p class="mt-1 text-[11px] text-sky-200/70">Mejora de buenas prácticas</p>
-        </div>
-
-        <!-- TOTAL -->
-        <div class="col-span-2 rounded-2xl border border-slate-700/80 bg-slate-900/90 p-4 shadow-lg lg:col-span-1">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">TOTAL</span>
-            <span class="h-2.5 w-2.5 rounded-full bg-cyan-400"></span>
-          </div>
-          <p id="count-total" class="mt-3 font-mono text-3xl font-bold text-white">0</p>
-          <p class="mt-1 text-[11px] text-slate-400">Hallazgos detectados</p>
-        </div>
+        <div id="findings-list" class="space-y-3"></div>
       </div>
 
-      <!-- Estado limpio (0 hallazgos) -->
-      <div
-        id="clean-state"
-        class="hidden rounded-2xl border border-emerald-500/30 bg-emerald-950/30 p-8 text-center"
-      >
-        <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-emerald-500/40 bg-emerald-500/10 text-emerald-400">
-          <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-          </svg>
+      <!-- Panel Rendimiento y Caché -->
+      <div id="perf-panel" class="hidden space-y-4">
+        <div id="perf-clean-state" class="hidden rounded-2xl border border-emerald-500/30 bg-emerald-950/30 p-8 text-center">
+          <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-emerald-500/40 bg-emerald-500/10 text-emerald-400">
+            <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+          </div>
+          <h3 class="mt-3 text-base font-semibold text-emerald-300">Caché y rendimiento óptimos</h3>
+          <p class="mt-1 text-xs text-emerald-200/80">
+            No se detectaron anti-patrones de caché de capas ni de tamaño de imagen en este Dockerfile.
+          </p>
         </div>
-        <h3 class="mt-3 text-base font-semibold text-emerald-300">Sin hallazgos de seguridad</h3>
-        <p class="mt-1 text-xs text-emerald-200/80">
-          Trivy no ha detectado vulnerabilidades ni misconfigurations en el Dockerfile analizado.
-        </p>
-      </div>
 
-      <!-- Listado desplegable de hallazgos -->
-      <div id="findings-list" class="space-y-3"></div>
+        <div id="optimizations-list" class="space-y-3"></div>
+      </div>
     </section>
   </main>
 
   <footer class="mx-auto max-w-6xl px-4 pb-10 pt-2 text-center text-xs text-slate-600 sm:px-6 lg:px-8">
-    CloudGuard Lite · Escaneo local seguro de Dockerfiles con Trivy y FastAPI
+    CloudGuard Lite · Escaneo local seguro de Dockerfiles con Trivy, FastAPI y motor de optimización
   </footer>
-
-  <script>
-    (() => {
-      "use strict";
-
-      const MAX_BYTES = 50 * 1024;
-      const API_BASE = window.location.protocol === "file:" ? "http://127.0.0.1:8000" : "";
-
-      const VULNERABLE_DOCKERFILE_EXAMPLE = [
-        "# Ejemplo intencionadamente vulnerable para pruebas de auditoría",
-        "FROM ubuntu:latest",
-        "",
-        "ENV AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
-        "",
-        "USER root",
-        "",
-        "RUN apt-get update && apt-get install -y curl sudo openssh-server",
-        "ADD https://example.com/install.sh /tmp/install.sh",
-        "RUN chmod +x /tmp/install.sh && /tmp/install.sh",
-        "",
-        "WORKDIR /app",
-        "COPY . .",
-        "",
-        "EXPOSE 22 8000",
-        "CMD [\"bash\", \"-c\", \"python3 -m http.server 8000\"]",
-      ].join("\n");
-
-      const SEVERITY_STYLES = {
-        CRITICAL: {
-          badge: "border-red-500/45 bg-red-500/15 text-red-300",
-          border: "border-red-500/30 hover:border-red-500/55",
-          bar: "bg-red-500",
-        },
-        HIGH: {
-          badge: "border-orange-500/45 bg-orange-500/15 text-orange-300",
-          border: "border-orange-500/30 hover:border-orange-500/55",
-          bar: "bg-orange-500",
-        },
-        MEDIUM: {
-          badge: "border-yellow-500/45 bg-yellow-500/15 text-yellow-300",
-          border: "border-yellow-500/30 hover:border-yellow-500/55",
-          bar: "bg-yellow-400",
-        },
-        LOW: {
-          badge: "border-sky-500/45 bg-sky-500/15 text-sky-300",
-          border: "border-sky-500/30 hover:border-sky-500/55",
-          bar: "bg-sky-400",
-        },
-        UNKNOWN: {
-          badge: "border-slate-600 bg-slate-800 text-slate-300",
-          border: "border-slate-700 hover:border-slate-600",
-          bar: "bg-slate-500",
-        },
-      };
-
-      const dockerfileInput = document.getElementById("dockerfile-input");
-      const loadExampleBtn = document.getElementById("load-example-btn");
-      const clearBtn = document.getElementById("clear-btn");
-      const scanBtn = document.getElementById("scan-btn");
-      const scanIcon = document.getElementById("scan-icon");
-      const scanSpinner = document.getElementById("scan-spinner");
-      const scanBtnLabel = document.getElementById("scan-btn-label");
-      const byteCounter = document.getElementById("byte-counter");
-
-      const errorBanner = document.getElementById("error-banner");
-      const errorMessage = document.getElementById("error-message");
-      const loadingPanel = document.getElementById("loading-panel");
-
-      const resultsSection = document.getElementById("results-section");
-      const resultsSubtitle = document.getElementById("results-subtitle");
-      const cleanState = document.getElementById("clean-state");
-      const findingsList = document.getElementById("findings-list");
-
-      const countCritical = document.getElementById("count-critical");
-      const countHigh = document.getElementById("count-high");
-      const countMedium = document.getElementById("count-medium");
-      const countLow = document.getElementById("count-low");
-      const countTotal = document.getElementById("count-total");
-
-      const filterButtons = Array.from(document.querySelectorAll(".filter-btn"));
-
-      let lastFindings = [];
-      let activeFilter = "ALL";
-
-      function getUtf8ByteLength(text) {
-        return new TextEncoder().encode(text).length;
-      }
-
-      function updateByteCounter() {
-        const bytes = getUtf8ByteLength(dockerfileInput.value);
-        const formattedBytes = bytes.toLocaleString("es-ES");
-        byteCounter.textContent = `${formattedBytes} B / 51.200 B (50 KB)`;
-
-        if (bytes > MAX_BYTES) {
-          byteCounter.classList.remove("text-slate-400");
-          byteCounter.classList.add("text-red-400", "font-semibold");
-        } else {
-          byteCounter.classList.remove("text-red-400", "font-semibold");
-          byteCounter.classList.add("text-slate-400");
-        }
-      }
-
-      function showError(message) {
-        errorMessage.textContent = message;
-        errorBanner.classList.remove("hidden");
-        errorBanner.classList.add("flex");
-      }
-
-      function hideError() {
-        errorMessage.textContent = "";
-        errorBanner.classList.add("hidden");
-        errorBanner.classList.remove("flex");
-      }
-
-      function setLoading(isLoading) {
-        scanBtn.disabled = isLoading;
-        loadExampleBtn.disabled = isLoading;
-        clearBtn.disabled = isLoading;
-
-        if (isLoading) {
-          scanIcon.classList.add("hidden");
-          scanSpinner.classList.remove("hidden");
-          scanBtnLabel.textContent = "Auditando...";
-          loadingPanel.classList.remove("hidden");
-        } else {
-          scanIcon.classList.remove("hidden");
-          scanSpinner.classList.add("hidden");
-          scanBtnLabel.textContent = "Auditar Dockerfile";
-          loadingPanel.classList.add("hidden");
-        }
-      }
-
-      function extractErrorDetail(payload, fallbackMessage) {
-        if (!payload || typeof payload !== "object") {
-          return fallbackMessage;
-        }
-        if (typeof payload.detail === "string" && payload.detail.trim()) {
-          return payload.detail;
-        }
-        if (Array.isArray(payload.detail) && payload.detail.length > 0) {
-          const messages = payload.detail
-            .map((entry) => (entry && typeof entry.msg === "string" ? entry.msg : ""))
-            .filter(Boolean);
-          if (messages.length > 0) {
-            return messages.join(" | ");
-          }
-        }
-        return fallbackMessage;
-      }
-
-      function createChevronSvg() {
-        const svgNS = "http://www.w3.org/2000/svg";
-        const svg = document.createElementNS(svgNS, "svg");
-        svg.setAttribute("class", "chevron-icon h-5 w-5 shrink-0 text-slate-400 transition-transform duration-200");
-        svg.setAttribute("fill", "none");
-        svg.setAttribute("viewBox", "0 0 24 24");
-        svg.setAttribute("stroke", "currentColor");
-        svg.setAttribute("stroke-width", "1.8");
-        svg.setAttribute("aria-hidden", "true");
-
-        const path = document.createElementNS(svgNS, "path");
-        path.setAttribute("stroke-linecap", "round");
-        path.setAttribute("stroke-linejoin", "round");
-        path.setAttribute("d", "M19 9l-7 7-7-7");
-        svg.appendChild(path);
-
-        return svg;
-      }
-
-      function createFindingElement(finding) {
-        const severity = typeof finding.severity === "string" ? finding.severity.toUpperCase() : "UNKNOWN";
-        const style = SEVERITY_STYLES[severity] || SEVERITY_STYLES.UNKNOWN;
-
-        const details = document.createElement("details");
-        details.className = `group relative overflow-hidden rounded-xl border bg-slate-900/85 transition ${style.border}`;
-
-        // Barra lateral de color según severidad
-        const accentBar = document.createElement("span");
-        accentBar.className = `pointer-events-none absolute inset-y-0 left-0 w-1 ${style.bar}`;
-        accentBar.setAttribute("aria-hidden", "true");
-        details.appendChild(accentBar);
-
-        const summary = document.createElement("summary");
-        summary.className = "flex cursor-pointer items-center justify-between gap-4 py-4 pl-5 pr-4 select-none focus:outline-none";
-
-        const headerLeft = document.createElement("div");
-        headerLeft.className = "flex min-w-0 flex-wrap items-center gap-2.5";
-
-        const severityBadge = document.createElement("span");
-        severityBadge.className = `inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide ${style.badge}`;
-        severityBadge.textContent = severity;
-
-        const idBadge = document.createElement("span");
-        idBadge.className = "rounded-md border border-slate-700 bg-slate-950 px-2 py-0.5 font-mono text-xs text-slate-300";
-        idBadge.textContent = finding.id ? String(finding.id) : "UNKNOWN";
-
-        const titleEl = document.createElement("span");
-        titleEl.className = "min-w-0 break-words text-sm font-medium text-slate-100";
-        titleEl.textContent = finding.title ? String(finding.title) : "Sin título";
-
-        headerLeft.appendChild(severityBadge);
-        headerLeft.appendChild(idBadge);
-        headerLeft.appendChild(titleEl);
-
-        summary.appendChild(headerLeft);
-        summary.appendChild(createChevronSvg());
-        details.appendChild(summary);
-
-        // Contenido desplegable
-        const body = document.createElement("div");
-        body.className = "space-y-4 border-t border-slate-800/90 bg-slate-950/60 py-4 pl-5 pr-4 text-sm";
-
-        if (finding.description) {
-          const descBlock = document.createElement("div");
-
-          const descLabel = document.createElement("h4");
-          descLabel.className = "text-xs font-semibold uppercase tracking-wider text-slate-400";
-          descLabel.textContent = "Descripción del riesgo";
-
-          const descText = document.createElement("p");
-          descText.className = "mt-1.5 whitespace-pre-wrap break-words leading-relaxed text-slate-300";
-          descText.textContent = String(finding.description);
-
-          descBlock.appendChild(descLabel);
-          descBlock.appendChild(descText);
-          body.appendChild(descBlock);
-        }
-
-        const resBlock = document.createElement("div");
-        resBlock.className = "rounded-lg border border-emerald-500/25 bg-emerald-950/30 p-3.5";
-
-        const resLabel = document.createElement("h4");
-        resLabel.className = "text-xs font-semibold uppercase tracking-wider text-emerald-400";
-        resLabel.textContent = "Recomendación de arreglo";
-
-        const resText = document.createElement("p");
-        resText.className = "mt-1.5 whitespace-pre-wrap break-words leading-relaxed text-emerald-100/90";
-        resText.textContent = finding.resolution
-          ? String(finding.resolution)
-          : "Revisa la configuración del Dockerfile para corregir este hallazgo.";
-
-        resBlock.appendChild(resLabel);
-        resBlock.appendChild(resText);
-        body.appendChild(resBlock);
-
-        details.appendChild(body);
-        return details;
-      }
-
-      function renderFindingsList() {
-        findingsList.replaceChildren();
-
-        if (lastFindings.length === 0) {
-          cleanState.classList.remove("hidden");
-          return;
-        }
-
-        cleanState.classList.add("hidden");
-
-        const filtered = activeFilter === "ALL"
-          ? lastFindings
-          : lastFindings.filter((item) => String(item.severity || "").toUpperCase() === activeFilter);
-
-        if (filtered.length === 0) {
-          const emptyFilterMsg = document.createElement("div");
-          emptyFilterMsg.className = "rounded-xl border border-slate-800 bg-slate-900/60 p-6 text-center text-sm text-slate-400";
-          emptyFilterMsg.textContent = `No hay hallazgos con severidad ${activeFilter}.`;
-          findingsList.appendChild(emptyFilterMsg);
-          return;
-        }
-
-        const fragment = document.createDocumentFragment();
-        for (const finding of filtered) {
-          fragment.appendChild(createFindingElement(finding));
-        }
-        findingsList.appendChild(fragment);
-      }
-
-      function setActiveFilter(filterValue) {
-        activeFilter = filterValue;
-        for (const btn of filterButtons) {
-          const isSelected = btn.dataset.filter === filterValue;
-          if (isSelected) {
-            btn.className = "filter-btn rounded-lg border border-cyan-500/50 bg-cyan-500/15 px-2.5 py-1 text-xs font-medium text-cyan-200 transition";
-          } else {
-            btn.className = "filter-btn rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-300 transition hover:border-slate-500 hover:text-white";
-          }
-        }
-        renderFindingsList();
-      }
-
-      function renderScanResults(data) {
-        const counts = data.severity_counts || {};
-        const findings = Array.isArray(data.findings) ? data.findings : [];
-        const total = typeof data.total_findings === "number" ? data.total_findings : findings.length;
-
-        countCritical.textContent = String(counts.CRITICAL ?? 0);
-        countHigh.textContent = String(counts.HIGH ?? 0);
-        countMedium.textContent = String(counts.MEDIUM ?? 0);
-        countLow.textContent = String(counts.LOW ?? 0);
-        countTotal.textContent = String(total);
-
-        const nowLabel = new Date().toLocaleTimeString("es-ES", {
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit",
-        });
-        resultsSubtitle.textContent = `Último escaneo completado a las ${nowLabel} · Haz clic en cada hallazgo para ver la solución.`;
-
-        lastFindings = findings;
-        setActiveFilter("ALL");
-        resultsSection.classList.remove("hidden");
-      }
-
-      async function runScan() {
-        hideError();
-        const content = dockerfileInput.value;
-
-        if (!content.trim()) {
-          showError("Introduce o pega el contenido de un Dockerfile antes de auditar.");
-          dockerfileInput.focus();
-          return;
-        }
-
-        const byteSize = getUtf8ByteLength(content);
-        if (byteSize > MAX_BYTES) {
-          showError(`El Dockerfile supera el límite máximo permitido de 50 KB (${byteSize.toLocaleString("es-ES")} bytes).`);
-          return;
-        }
-
-        setLoading(true);
-        resultsSection.classList.add("hidden");
-
-        try {
-          const response = await fetch(`${API_BASE}/scan`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ content }),
-          });
-
-          let data = null;
-          try {
-            data = await response.json();
-          } catch {
-            data = null;
-          }
-
-          if (!response.ok) {
-            const msg = extractErrorDetail(
-              data,
-              `Error del servidor (HTTP ${response.status}).`
-            );
-            showError(msg);
-            return;
-          }
-
-          if (!data || typeof data !== "object") {
-            showError("La respuesta del servidor no contiene un JSON válido.");
-            return;
-          }
-
-          renderScanResults(data);
-        } catch (err) {
-          const fallback = "No se pudo conectar con el backend en /scan. Verifica que FastAPI esté ejecutándose.";
-          showError(err instanceof Error && err.message ? `${fallback} (${err.message})` : fallback);
-        } finally {
-          setLoading(false);
-        }
-      }
-
-      loadExampleBtn.addEventListener("click", () => {
-        dockerfileInput.value = VULNERABLE_DOCKERFILE_EXAMPLE;
-        hideError();
-        updateByteCounter();
-        dockerfileInput.focus();
-      });
-
-      clearBtn.addEventListener("click", () => {
-        dockerfileInput.value = "";
-        hideError();
-        updateByteCounter();
-        resultsSection.classList.add("hidden");
-        lastFindings = [];
-        findingsList.replaceChildren();
-        dockerfileInput.focus();
-      });
-
-      dockerfileInput.addEventListener("input", updateByteCounter);
-
-      dockerfileInput.addEventListener("keydown", (event) => {
-        if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
-          event.preventDefault();
-          if (!scanBtn.disabled) {
-            runScan();
-          }
-        }
-      });
-
-      scanBtn.addEventListener("click", runScan);
-
-      for (const btn of filterButtons) {
-        btn.addEventListener("click", () => {
-          setActiveFilter(btn.dataset.filter || "ALL");
-        });
-      }
-
-      updateByteCounter();
-    })();
-  </script>
 </body>
 </html>

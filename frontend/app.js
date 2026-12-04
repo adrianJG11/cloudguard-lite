@@ -1,0 +1,573 @@
+(() => {
+  "use strict";
+
+  const MAX_BYTES = 50 * 1024;
+  const API_BASE = window.location.protocol === "file:" ? "http://127.0.0.1:8000" : "";
+
+  const VULNERABLE_DOCKERFILE_EXAMPLE = [
+    "# Ejemplo con fallos típicos de seguridad y rendimiento (muy comunes en Dockerfiles de IA)",
+    "FROM python:3.12",
+    "",
+    "ENV AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+    "USER root",
+    "",
+    "WORKDIR /app",
+    "RUN apt-get update",
+    "RUN apt-get install -y build-essential curl sudo",
+    "COPY . .",
+    "RUN pip install -r requirements.txt",
+    "",
+    "EXPOSE 22 8000",
+    "CMD [\"python\", \"app.py\"]",
+  ].join("\n");
+
+  const OPTIMIZED_DOCKERFILE_EXAMPLE = [
+    "# Ejemplo endurecido y optimizado para caché de capas",
+    "FROM python:3.12-slim",
+    "",
+    "ENV PYTHONDONTWRITEBYTECODE=1 \\",
+    "    PYTHONUNBUFFERED=1",
+    "",
+    "WORKDIR /app",
+    "",
+    "COPY requirements.txt .",
+    "RUN pip install --no-cache-dir -r requirements.txt",
+    "",
+    "RUN groupadd --gid 10001 appuser \\",
+    "    && useradd --uid 10001 --gid appuser --create-home --shell /usr/sbin/nologin appuser",
+    "",
+    "COPY --chown=appuser:appuser src/ ./src/",
+    "",
+    "USER appuser",
+    "EXPOSE 8000",
+    "",
+    "HEALTHCHECK --interval=30s --timeout=5s --retries=3 \\",
+    "    CMD [\"python\", \"-c\", \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\"]",
+    "",
+    "CMD [\"python\", \"-m\", \"src.main\"]",
+  ].join("\n");
+
+  const SEVERITY_STYLES = {
+    CRITICAL: {
+      badge: "border-red-500/45 bg-red-500/15 text-red-300",
+      border: "border-red-500/30 hover:border-red-500/55",
+      bar: "bg-red-500",
+    },
+    HIGH: {
+      badge: "border-orange-500/45 bg-orange-500/15 text-orange-300",
+      border: "border-orange-500/30 hover:border-orange-500/55",
+      bar: "bg-orange-500",
+    },
+    MEDIUM: {
+      badge: "border-yellow-500/45 bg-yellow-500/15 text-yellow-300",
+      border: "border-yellow-500/30 hover:border-yellow-500/55",
+      bar: "bg-yellow-400",
+    },
+    LOW: {
+      badge: "border-sky-500/45 bg-sky-500/15 text-sky-300",
+      border: "border-sky-500/30 hover:border-sky-500/55",
+      bar: "bg-sky-400",
+    },
+    UNKNOWN: {
+      badge: "border-slate-600 bg-slate-800 text-slate-300",
+      border: "border-slate-700 hover:border-slate-600",
+      bar: "bg-slate-500",
+    },
+  };
+
+  const GRADE_STYLES = {
+    A: "border-emerald-500/45 bg-emerald-500/15 text-emerald-300",
+    B: "border-cyan-500/45 bg-cyan-500/15 text-cyan-300",
+    C: "border-yellow-500/45 bg-yellow-500/15 text-yellow-300",
+    D: "border-orange-500/45 bg-orange-500/15 text-orange-300",
+    F: "border-red-500/45 bg-red-500/15 text-red-300",
+  };
+
+  const CATEGORY_LABELS = {
+    CACHING: "CACHÉ",
+    IMAGE_SIZE: "TAMAÑO",
+    LAYERS: "CAPAS",
+    RUNTIME: "RUNTIME",
+  };
+
+  // Referencias al DOM
+  const dom = {
+    dockerfileInput: document.getElementById("dockerfile-input"),
+    loadExampleBtn: document.getElementById("load-example-btn"),
+    loadOptimizedBtn: document.getElementById("load-optimized-btn"),
+    clearBtn: document.getElementById("clear-btn"),
+    scanBtn: document.getElementById("scan-btn"),
+    scanIcon: document.getElementById("scan-icon"),
+    scanSpinner: document.getElementById("scan-spinner"),
+    scanBtnLabel: document.getElementById("scan-btn-label"),
+    byteCounter: document.getElementById("byte-counter"),
+
+    errorBanner: document.getElementById("error-banner"),
+    errorMessage: document.getElementById("error-message"),
+    loadingPanel: document.getElementById("loading-panel"),
+
+    resultsSection: document.getElementById("results-section"),
+    resultsSubtitle: document.getElementById("results-subtitle"),
+    gradeBadge: document.getElementById("grade-badge"),
+    scoreValue: document.getElementById("score-value"),
+
+    tabSecurityBtn: document.getElementById("tab-security-btn"),
+    tabPerfBtn: document.getElementById("tab-perf-btn"),
+    tabSecurityCount: document.getElementById("tab-security-count"),
+    tabPerfCount: document.getElementById("tab-perf-count"),
+    severityFilters: document.getElementById("severity-filters"),
+    filterButtons: Array.from(document.querySelectorAll(".filter-btn")),
+
+    securityPanel: document.getElementById("security-panel"),
+    perfPanel: document.getElementById("perf-panel"),
+    cleanState: document.getElementById("clean-state"),
+    perfCleanState: document.getElementById("perf-clean-state"),
+    findingsList: document.getElementById("findings-list"),
+    optimizationsList: document.getElementById("optimizations-list"),
+
+    countCritical: document.getElementById("count-critical"),
+    countHigh: document.getElementById("count-high"),
+    countMedium: document.getElementById("count-medium"),
+    countLow: document.getElementById("count-low"),
+    countTotal: document.getElementById("count-total"),
+  };
+
+  const state = {
+    findings: [],
+    optimizations: [],
+    activeFilter: "ALL",
+    activeTab: "security",
+  };
+
+  // Utilidades
+  function getUtf8ByteLength(text) {
+    return new TextEncoder().encode(text).length;
+  }
+
+  function updateByteCounter() {
+    const bytes = getUtf8ByteLength(dom.dockerfileInput.value);
+    dom.byteCounter.textContent = `${bytes.toLocaleString("es-ES")} B / 51.200 B (50 KB)`;
+
+    if (bytes > MAX_BYTES) {
+      dom.byteCounter.classList.remove("text-slate-400");
+      dom.byteCounter.classList.add("text-red-400", "font-semibold");
+    } else {
+      dom.byteCounter.classList.remove("text-red-400", "font-semibold");
+      dom.byteCounter.classList.add("text-slate-400");
+    }
+  }
+
+  function showError(message) {
+    dom.errorMessage.textContent = message;
+    dom.errorBanner.classList.remove("hidden");
+    dom.errorBanner.classList.add("flex");
+  }
+
+  function hideError() {
+    dom.errorMessage.textContent = "";
+    dom.errorBanner.classList.add("hidden");
+    dom.errorBanner.classList.remove("flex");
+  }
+
+  function setLoading(isLoading) {
+    dom.scanBtn.disabled = isLoading;
+    dom.loadExampleBtn.disabled = isLoading;
+    dom.loadOptimizedBtn.disabled = isLoading;
+    dom.clearBtn.disabled = isLoading;
+
+    dom.scanIcon.classList.toggle("hidden", isLoading);
+    dom.scanSpinner.classList.toggle("hidden", !isLoading);
+    dom.loadingPanel.classList.toggle("hidden", !isLoading);
+    dom.scanBtnLabel.textContent = isLoading ? "Auditando..." : "Auditar Dockerfile";
+  }
+
+  function extractErrorDetail(payload, fallbackMessage) {
+    if (!payload || typeof payload !== "object") {
+      return fallbackMessage;
+    }
+    if (typeof payload.detail === "string" && payload.detail.trim()) {
+      return payload.detail;
+    }
+    if (Array.isArray(payload.detail) && payload.detail.length > 0) {
+      const messages = payload.detail
+        .map((entry) => (entry && typeof entry.msg === "string" ? entry.msg : ""))
+        .filter(Boolean);
+      if (messages.length > 0) {
+        return messages.join(" | ");
+      }
+    }
+    return fallbackMessage;
+  }
+
+  // Constructores de nodos DOM seguros (exclusivamente textContent, cero innerHTML)
+  function createChevronSvg() {
+    const svgNS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("class", "chevron-icon h-5 w-5 shrink-0 text-slate-400 transition-transform duration-200");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.8");
+    svg.setAttribute("aria-hidden", "true");
+
+    const path = document.createElementNS(svgNS, "path");
+    path.setAttribute("stroke-linecap", "round");
+    path.setAttribute("stroke-linejoin", "round");
+    path.setAttribute("d", "M19 9l-7 7-7-7");
+    svg.appendChild(path);
+
+    return svg;
+  }
+
+  function createAccordionCard({ style, badges, title, descLabel, description, fixLabel, fixText, fixColor }) {
+    const details = document.createElement("details");
+    details.className = `group relative overflow-hidden rounded-xl border bg-slate-900/85 transition ${style.border}`;
+
+    const accentBar = document.createElement("span");
+    accentBar.className = `pointer-events-none absolute inset-y-0 left-0 w-1 ${style.bar}`;
+    accentBar.setAttribute("aria-hidden", "true");
+    details.appendChild(accentBar);
+
+    const summary = document.createElement("summary");
+    summary.className = "flex cursor-pointer items-center justify-between gap-4 py-4 pl-5 pr-4 select-none focus:outline-none";
+
+    const headerLeft = document.createElement("div");
+    headerLeft.className = "flex min-w-0 flex-wrap items-center gap-2";
+
+    for (const badge of badges) {
+      const el = document.createElement("span");
+      el.className = badge.className;
+      el.textContent = badge.text;
+      headerLeft.appendChild(el);
+    }
+
+    const titleEl = document.createElement("span");
+    titleEl.className = "min-w-0 break-words text-sm font-medium text-slate-100";
+    titleEl.textContent = title;
+    headerLeft.appendChild(titleEl);
+
+    summary.appendChild(headerLeft);
+    summary.appendChild(createChevronSvg());
+    details.appendChild(summary);
+
+    const body = document.createElement("div");
+    body.className = "space-y-4 border-t border-slate-800/90 bg-slate-950/60 py-4 pl-5 pr-4 text-sm";
+
+    if (description) {
+      const descBlock = document.createElement("div");
+      const labelEl = document.createElement("h4");
+      labelEl.className = "text-xs font-semibold uppercase tracking-wider text-slate-400";
+      labelEl.textContent = descLabel;
+
+      const textEl = document.createElement("p");
+      textEl.className = "mt-1.5 whitespace-pre-wrap break-words leading-relaxed text-slate-300";
+      textEl.textContent = description;
+
+      descBlock.appendChild(labelEl);
+      descBlock.appendChild(textEl);
+      body.appendChild(descBlock);
+    }
+
+    const fixBlock = document.createElement("div");
+    fixBlock.className =
+      fixColor === "cyan"
+        ? "rounded-lg border border-cyan-500/25 bg-cyan-950/30 p-3.5"
+        : "rounded-lg border border-emerald-500/25 bg-emerald-950/30 p-3.5";
+
+    const fixLabelEl = document.createElement("h4");
+    fixLabelEl.className =
+      fixColor === "cyan"
+        ? "text-xs font-semibold uppercase tracking-wider text-cyan-400"
+        : "text-xs font-semibold uppercase tracking-wider text-emerald-400";
+    fixLabelEl.textContent = fixLabel;
+
+    const fixTextEl = document.createElement("p");
+    fixTextEl.className =
+      fixColor === "cyan"
+        ? "mt-1.5 whitespace-pre-wrap break-words leading-relaxed text-cyan-100/90"
+        : "mt-1.5 whitespace-pre-wrap break-words leading-relaxed text-emerald-100/90";
+    fixTextEl.textContent = fixText;
+
+    fixBlock.appendChild(fixLabelEl);
+    fixBlock.appendChild(fixTextEl);
+    body.appendChild(fixBlock);
+
+    details.appendChild(body);
+    return details;
+  }
+
+  function createFindingElement(finding) {
+    const severity = typeof finding.severity === "string" ? finding.severity.toUpperCase() : "UNKNOWN";
+    const style = SEVERITY_STYLES[severity] || SEVERITY_STYLES.UNKNOWN;
+
+    return createAccordionCard({
+      style,
+      badges: [
+        {
+          text: severity,
+          className: `inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide ${style.badge}`,
+        },
+        {
+          text: finding.id ? String(finding.id) : "UNKNOWN",
+          className: "rounded-md border border-slate-700 bg-slate-950 px-2 py-0.5 font-mono text-xs text-slate-300",
+        },
+      ],
+      title: finding.title ? String(finding.title) : "Sin título",
+      descLabel: "Descripción del riesgo",
+      description: finding.description ? String(finding.description) : "",
+      fixLabel: "Recomendación de arreglo",
+      fixText: finding.resolution
+        ? String(finding.resolution)
+        : "Revisa la configuración del Dockerfile para corregir este hallazgo.",
+      fixColor: "emerald",
+    });
+  }
+
+  function createOptimizationElement(tip) {
+    const impact = typeof tip.impact === "string" ? tip.impact.toUpperCase() : "LOW";
+    const style = SEVERITY_STYLES[impact] || SEVERITY_STYLES.LOW;
+
+    const badges = [
+      {
+        text: impact,
+        className: `inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide ${style.badge}`,
+      },
+      {
+        text: CATEGORY_LABELS[tip.category] || String(tip.category || "PERF"),
+        className: "rounded-md border border-indigo-500/35 bg-indigo-500/10 px-2 py-0.5 font-mono text-[11px] font-medium text-indigo-300",
+      },
+      {
+        text: tip.id ? String(tip.id) : "OPT",
+        className: "rounded-md border border-slate-700 bg-slate-950 px-2 py-0.5 font-mono text-xs text-slate-300",
+      },
+    ];
+
+    if (typeof tip.line === "number") {
+      badges.push({
+        text: `Línea ${tip.line}`,
+        className: "rounded-md border border-slate-700/80 bg-slate-800/80 px-2 py-0.5 font-mono text-[11px] text-slate-300",
+      });
+    }
+
+    return createAccordionCard({
+      style,
+      badges,
+      title: tip.title ? String(tip.title) : "Optimización sugerida",
+      descLabel: "Por qué afecta al rendimiento o tamaño",
+      description: tip.description ? String(tip.description) : "",
+      fixLabel: "Cómo optimizarlo",
+      fixText: tip.resolution ? String(tip.resolution) : "",
+      fixColor: "cyan",
+    });
+  }
+
+  // Renderizado de pestañas y listas
+  function renderFindingsList() {
+    dom.findingsList.replaceChildren();
+
+    if (state.findings.length === 0) {
+      dom.cleanState.classList.remove("hidden");
+      return;
+    }
+
+    dom.cleanState.classList.add("hidden");
+
+    const filtered =
+      state.activeFilter === "ALL"
+        ? state.findings
+        : state.findings.filter((item) => String(item.severity || "").toUpperCase() === state.activeFilter);
+
+    if (filtered.length === 0) {
+      const emptyMsg = document.createElement("div");
+      emptyMsg.className = "rounded-xl border border-slate-800 bg-slate-900/60 p-6 text-center text-sm text-slate-400";
+      emptyMsg.textContent = `No hay hallazgos con severidad ${state.activeFilter}.`;
+      dom.findingsList.appendChild(emptyMsg);
+      return;
+    }
+
+    const fragment = document.createDocumentFragment();
+    for (const finding of filtered) {
+      fragment.appendChild(createFindingElement(finding));
+    }
+    dom.findingsList.appendChild(fragment);
+  }
+
+  function renderOptimizationsList() {
+    dom.optimizationsList.replaceChildren();
+
+    if (state.optimizations.length === 0) {
+      dom.perfCleanState.classList.remove("hidden");
+      return;
+    }
+
+    dom.perfCleanState.classList.add("hidden");
+    const fragment = document.createDocumentFragment();
+    for (const tip of state.optimizations) {
+      fragment.appendChild(createOptimizationElement(tip));
+    }
+    dom.optimizationsList.appendChild(fragment);
+  }
+
+  function setActiveFilter(filterValue) {
+    state.activeFilter = filterValue;
+    for (const btn of dom.filterButtons) {
+      const isSelected = btn.dataset.filter === filterValue;
+      btn.className = isSelected
+        ? "filter-btn rounded-lg border border-cyan-500/50 bg-cyan-500/15 px-2.5 py-1 text-xs font-medium text-cyan-200 transition"
+        : "filter-btn rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-300 transition hover:border-slate-500 hover:text-white";
+    }
+    renderFindingsList();
+  }
+
+  function setActiveTab(tab) {
+    state.activeTab = tab;
+    const isSecurity = tab === "security";
+
+    dom.tabSecurityBtn.setAttribute("aria-selected", String(isSecurity));
+    dom.tabPerfBtn.setAttribute("aria-selected", String(!isSecurity));
+
+    const activeClasses = "inline-flex items-center gap-2 rounded-lg bg-cyan-500/15 px-3.5 py-1.5 text-xs font-semibold text-cyan-200 transition";
+    const inactiveClasses = "inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold text-slate-400 transition hover:text-white";
+
+    dom.tabSecurityBtn.className = isSecurity ? activeClasses : inactiveClasses;
+    dom.tabPerfBtn.className = isSecurity ? inactiveClasses : activeClasses;
+
+    dom.securityPanel.classList.toggle("hidden", !isSecurity);
+    dom.severityFilters.classList.toggle("hidden", !isSecurity);
+    dom.perfPanel.classList.toggle("hidden", isSecurity);
+  }
+
+  function renderScanResults(data) {
+    const counts = data.severity_counts || {};
+    const findings = Array.isArray(data.findings) ? data.findings : [];
+    const optimizations = Array.isArray(data.optimizations) ? data.optimizations : [];
+    const total = typeof data.total_findings === "number" ? data.total_findings : findings.length;
+    const totalOpts = typeof data.total_optimizations === "number" ? data.total_optimizations : optimizations.length;
+    const score = typeof data.score === "number" ? data.score : 100;
+    const grade = typeof data.grade === "string" && GRADE_STYLES[data.grade] ? data.grade : "A";
+
+    dom.countCritical.textContent = String(counts.CRITICAL ?? 0);
+    dom.countHigh.textContent = String(counts.HIGH ?? 0);
+    dom.countMedium.textContent = String(counts.MEDIUM ?? 0);
+    dom.countLow.textContent = String(counts.LOW ?? 0);
+    dom.countTotal.textContent = String(total);
+
+    dom.tabSecurityCount.textContent = String(total);
+    dom.tabPerfCount.textContent = String(totalOpts);
+
+    dom.gradeBadge.textContent = grade;
+    dom.gradeBadge.className = `flex h-10 w-10 items-center justify-center rounded-xl border font-mono text-xl font-bold ${GRADE_STYLES[grade]}`;
+    dom.scoreValue.textContent = `${score} / 100`;
+
+    const nowLabel = new Date().toLocaleTimeString("es-ES", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+    dom.resultsSubtitle.textContent = `Último escaneo completado a las ${nowLabel} · Haz clic en cada hallazgo para ver la solución.`;
+
+    state.findings = findings;
+    state.optimizations = optimizations;
+    setActiveFilter("ALL");
+    renderOptimizationsList();
+    setActiveTab(findings.length === 0 && optimizations.length > 0 ? "perf" : "security");
+    dom.resultsSection.classList.remove("hidden");
+  }
+
+  // Llamada principal al backend
+  async function runScan() {
+    hideError();
+    const content = dom.dockerfileInput.value;
+
+    if (!content.trim()) {
+      showError("Introduce o pega el contenido de un Dockerfile antes de auditar.");
+      dom.dockerfileInput.focus();
+      return;
+    }
+
+    const byteSize = getUtf8ByteLength(content);
+    if (byteSize > MAX_BYTES) {
+      showError(`El Dockerfile supera el límite máximo permitido de 50 KB (${byteSize.toLocaleString("es-ES")} bytes).`);
+      return;
+    }
+
+    setLoading(true);
+    dom.resultsSection.classList.add("hidden");
+
+    try {
+      const response = await fetch(`${API_BASE}/scan`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content }),
+      });
+
+      let data = null;
+      try {
+        data = await response.json();
+      } catch {
+        data = null;
+      }
+
+      if (!response.ok) {
+        showError(extractErrorDetail(data, `Error del servidor (HTTP ${response.status}).`));
+        return;
+      }
+
+      if (!data || typeof data !== "object") {
+        showError("La respuesta del servidor no contiene un JSON válido.");
+        return;
+      }
+
+      renderScanResults(data);
+    } catch (err) {
+      const fallback = "No se pudo conectar con el backend en /scan. Verifica que FastAPI esté ejecutándose.";
+      showError(err instanceof Error && err.message ? `${fallback} (${err.message})` : fallback);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function loadTemplate(templateText) {
+    dom.dockerfileInput.value = templateText;
+    hideError();
+    updateByteCounter();
+    dom.dockerfileInput.focus();
+  }
+
+  // Eventos
+  dom.loadExampleBtn.addEventListener("click", () => loadTemplate(VULNERABLE_DOCKERFILE_EXAMPLE));
+  dom.loadOptimizedBtn.addEventListener("click", () => loadTemplate(OPTIMIZED_DOCKERFILE_EXAMPLE));
+
+  dom.clearBtn.addEventListener("click", () => {
+    dom.dockerfileInput.value = "";
+    hideError();
+    updateByteCounter();
+    dom.resultsSection.classList.add("hidden");
+    state.findings = [];
+    state.optimizations = [];
+    dom.findingsList.replaceChildren();
+    dom.optimizationsList.replaceChildren();
+    dom.dockerfileInput.focus();
+  });
+
+  dom.dockerfileInput.addEventListener("input", updateByteCounter);
+
+  dom.dockerfileInput.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+      event.preventDefault();
+      if (!dom.scanBtn.disabled) {
+        runScan();
+      }
+    }
+  });
+
+  dom.scanBtn.addEventListener("click", runScan);
+  dom.tabSecurityBtn.addEventListener("click", () => setActiveTab("security"));
+  dom.tabPerfBtn.addEventListener("click", () => setActiveTab("perf"));
+
+  for (const btn of dom.filterButtons) {
+    btn.addEventListener("click", () => setActiveFilter(btn.dataset.filter || "ALL"));
+  }
+
+  updateByteCounter();
+})();

@@ -1,0 +1,13 @@
+/* Estilos personalizados mínimos complementarios a Tailwind CDN */
+
+details > summary {
+  list-style: none;
+}
+
+details > summary::-webkit-details-marker {
+  display: none;
+}
+
+details[open] .chevron-icon {
+  transform: rotate(180deg);
+}
