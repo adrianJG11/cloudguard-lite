@@ -1,0 +1,11 @@
+services:
+  cloudguard-lite:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cloudguard-lite
+    ports:
+      - "8000:8000"
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped

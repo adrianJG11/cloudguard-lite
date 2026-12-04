@@ -1,0 +1,10 @@
+.git
+.gitignore
+.venv
+.env
+__pycache__
+*.pyc
+.pytest_cache
+*.egg-info
+backend/tests
+docker-compose.yml
