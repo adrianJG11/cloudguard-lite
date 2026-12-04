@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 import subprocess
 from unittest.mock import patch
 
@@ -7,6 +8,8 @@ from fastapi.testclient import TestClient
 from backend.app.main import app
 from backend.app.scanner import SCAN_TIMEOUT_SECONDS, _parse_trivy_output
 from backend.app.schemas import MAX_DOCKERFILE_BYTES
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 client = TestClient(app)
 
@@ -168,3 +171,49 @@ def test_scan_endpoint_handles_missing_trivy_binary() -> None:
         response = client.post("/scan", json={"content": "FROM python:3.12-slim\n"})
 
     assert response.status_code == 503
+
+
+def test_scan_detects_ai_dockerfile_performance_issues() -> None:
+    ai_bloated_dockerfile = "\n".join(
+        [
+            "FROM python:3.12",
+            "WORKDIR /app",
+            "RUN apt-get update",
+            "RUN apt-get install -y build-essential curl",
+            "COPY . .",
+            "RUN pip install -r requirements.txt",
+            "CMD [\"python\", \"app.py\"]",
+        ]
+    )
+    empty_trivy = subprocess.CompletedProcess(
+        args=["trivy"], returncode=0, stdout='{"Results": []}', stderr=""
+    )
+
+    with patch("backend.app.scanner.subprocess.run", return_value=empty_trivy):
+        response = client.post("/scan", json={"content": ai_bloated_dockerfile})
+
+    assert response.status_code == 200
+    body = response.json()
+    opt_ids = {tip["id"] for tip in body["optimizations"]}
+
+    assert {"OPT001", "OPT002", "OPT003", "OPT004", "OPT006", "OPT007"}.issubset(opt_ids)
+    assert body["total_optimizations"] == len(body["optimizations"])
+    assert body["score"] < 70
+    assert body["grade"] in ("C", "D", "F")
+
+
+def test_scan_real_project_dockerfile_passes_optimizations() -> None:
+    project_dockerfile = (PROJECT_ROOT / "Dockerfile").read_text(encoding="utf-8")
+    empty_trivy = subprocess.CompletedProcess(
+        args=["trivy"], returncode=0, stdout='{"Results": []}', stderr=""
+    )
+
+    with patch("backend.app.scanner.subprocess.run", return_value=empty_trivy):
+        response = client.post("/scan", json={"content": project_dockerfile})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["optimizations"] == []
+    assert body["total_optimizations"] == 0
+    assert body["score"] == 100
+    assert body["grade"] == "A"
