@@ -5,6 +5,9 @@ from pydantic import BaseModel, Field, field_validator
 MAX_DOCKERFILE_BYTES = 50 * 1024  # 50 KB
 
 SeverityLevel = Literal["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"]
+OptimizationCategory = Literal["CACHING", "IMAGE_SIZE", "LAYERS", "RUNTIME"]
+OptimizationImpact = Literal["HIGH", "MEDIUM", "LOW"]
+ScoreGrade = Literal["A", "B", "C", "D", "F"]
 
 
 class ScanRequest(BaseModel):
@@ -50,18 +53,41 @@ class Finding(BaseModel):
     resolution: str = Field(..., description="Recomendación o solución sugerida.")
 
 
-class ScanResponse(BaseModel):
-    """Resultado consolidado del escaneo de un Dockerfile."""
+class OptimizationTip(BaseModel):
+    """Recomendación de rendimiento, caché de capas o reducción de tamaño."""
 
-    total_findings: int = Field(..., ge=0, description="Número total de hallazgos detectados.")
+    id: str = Field(..., description="Identificador de la regla de optimización (por ejemplo, OPT001).")
+    title: str = Field(..., description="Resumen de la mejora recomendada.")
+    category: OptimizationCategory = Field(..., description="Área de optimización afectada.")
+    impact: OptimizationImpact = Field(..., description="Impacto estimado en velocidad o tamaño.")
+    line: int | None = Field(default=None, ge=1, description="Número de línea en el Dockerfile.")
+    description: str = Field(..., description="Explicación del problema de rendimiento o tamaño.")
+    resolution: str = Field(..., description="Cambio concreto recomendado para optimizar el Dockerfile.")
+
+
+class ScanResponse(BaseModel):
+    """Resultado consolidado del escaneo de seguridad y rendimiento de un Dockerfile."""
+
+    total_findings: int = Field(..., ge=0, description="Número total de hallazgos de seguridad.")
     severity_counts: SeverityCounts = Field(
         default_factory=SeverityCounts,
-        description="Cantidad de hallazgos por severidad.",
+        description="Cantidad de hallazgos de seguridad por severidad.",
     )
     findings: list[Finding] = Field(
         default_factory=list,
-        description="Lista detallada de vulnerabilidades y misconfigurations.",
+        description="Lista detallada de vulnerabilidades y misconfigurations (Trivy).",
     )
+    total_optimizations: int = Field(
+        default=0,
+        ge=0,
+        description="Número total de mejoras de rendimiento y caché detectadas.",
+    )
+    optimizations: list[OptimizationTip] = Field(
+        default_factory=list,
+        description="Lista de optimizaciones de caché de capas, tamaño y runtime.",
+    )
+    score: int = Field(default=100, ge=0, le=100, description="Puntuación global del Dockerfile (0-100).")
+    grade: ScoreGrade = Field(default="A", description="Nota resumen (A-F).")
 
 
 class HealthResponse(BaseModel):

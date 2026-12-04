@@ -3,7 +3,9 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
+from .optimizer import analyze_dockerfile_optimizations, calculate_health_score
 from .scanner import (
     ScanExecutionError,
     ScanTimeoutError,
@@ -13,7 +15,8 @@ from .scanner import (
 from .schemas import HealthResponse, ScanRequest, ScanResponse
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-FRONTEND_INDEX_PATH = PROJECT_ROOT / "frontend" / "index.html"
+FRONTEND_DIR = PROJECT_ROOT / "frontend"
+FRONTEND_INDEX_PATH = FRONTEND_DIR / "index.html"
 
 LOCAL_DEV_ORIGINS = [
     "http://localhost",
@@ -43,6 +46,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+if FRONTEND_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
+
 
 @app.get("/", include_in_schema=False)
 def serve_frontend() -> FileResponse:
@@ -63,9 +69,9 @@ def health_check() -> HealthResponse:
 
 @app.post("/scan", response_model=ScanResponse, tags=["Scanner"])
 def scan(request: ScanRequest) -> ScanResponse:
-    """Escanea el contenido de un Dockerfile con Trivy y devuelve los hallazgos."""
+    """Escanea seguridad con Trivy y analiza optimizaciones de caché/rendimiento."""
     try:
-        return scan_dockerfile(request.content)
+        security_result = scan_dockerfile(request.content)
     except TrivyNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -81,3 +87,16 @@ def scan(request: ScanRequest) -> ScanResponse:
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=str(exc),
         ) from exc
+
+    optimizations = analyze_dockerfile_optimizations(request.content)
+    score, grade = calculate_health_score(security_result.severity_counts, optimizations)
+
+    return ScanResponse(
+        total_findings=security_result.total_findings,
+        severity_counts=security_result.severity_counts,
+        findings=security_result.findings,
+        total_optimizations=len(optimizations),
+        optimizations=optimizations,
+        score=score,
+        grade=grade,
+    )
