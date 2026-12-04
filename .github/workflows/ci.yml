@@ -41,13 +41,13 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Scan Dockerfile and IaC configs with Trivy
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          scan-type: config
-          scan-ref: .
-          format: table
-          severity: CRITICAL,HIGH
-          exit-code: "1"
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/src:ro" \
+            aquasec/trivy:0.58.1 config \
+            --severity CRITICAL,HIGH \
+            --exit-code 1 \
+            /src
 
   docker-smoke-test:
     name: Docker Build & Smoke Test
