@@ -4,10 +4,16 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from .schemas import Finding, ScanResponse, SeverityCounts, SeverityLevel
+from .schemas import FileType, Finding, ScanResponse, SeverityCounts, SeverityLevel
 
 SCAN_TIMEOUT_SECONDS = 15
 TRIVY_BINARY = "trivy"
+
+_IAC_FILENAMES: dict[FileType, str] = {
+    "dockerfile": "Dockerfile",
+    "terraform": "main.tf",
+    "kubernetes": "manifest.yaml",
+}
 
 _KNOWN_SEVERITIES: set[str] = {"CRITICAL", "HIGH", "MEDIUM", "LOW"}
 _SEVERITY_ORDER: dict[str, int] = {
@@ -43,9 +49,10 @@ def _normalize_severity(raw_severity: Any) -> SeverityLevel:
     return "UNKNOWN"
 
 
-def _parse_trivy_output(raw_json: str) -> ScanResponse:
+def _parse_trivy_output(raw_json: str, *, file_type: FileType = "dockerfile") -> ScanResponse:
     if not raw_json.strip():
         return ScanResponse(
+            file_type=file_type,
             total_findings=0,
             severity_counts=SeverityCounts(),
             findings=[],
@@ -105,22 +112,26 @@ def _parse_trivy_output(raw_json: str) -> ScanResponse:
     findings.sort(key=lambda finding: (_SEVERITY_ORDER.get(finding.severity, 99), finding.id))
 
     return ScanResponse(
+        file_type=file_type,
         total_findings=len(findings),
         severity_counts=SeverityCounts(**counts),
         findings=findings,
     )
 
 
-def scan_dockerfile(
-    dockerfile_content: str,
+def scan_iac(
+    content: str,
     *,
+    file_type: FileType = "dockerfile",
     trivy_binary: str = TRIVY_BINARY,
     timeout: int = SCAN_TIMEOUT_SECONDS,
 ) -> ScanResponse:
-    """Guarda el Dockerfile en un directorio temporal seguro, ejecuta Trivy y parsea los hallazgos."""
+    """Guarda el archivo IaC en un directorio temporal seguro, ejecuta Trivy y parsea hallazgos."""
+    target_filename = _IAC_FILENAMES[file_type]
+
     with tempfile.TemporaryDirectory(prefix="cloudguard_") as temp_dir:
-        dockerfile_path = Path(temp_dir) / "Dockerfile"
-        dockerfile_path.write_text(dockerfile_content, encoding="utf-8")
+        target_path = Path(temp_dir) / target_filename
+        target_path.write_text(content, encoding="utf-8")
 
         command = [
             trivy_binary,
@@ -160,4 +171,8 @@ def scan_dockerfile(
                 detail = f"{detail} {stderr_msg}"
             raise ScanExecutionError(detail)
 
-        return _parse_trivy_output(completed.stdout)
+        return _parse_trivy_output(completed.stdout, file_type=file_type)
+
+
+# Alias mantenido por compatibilidad
+scan_dockerfile = scan_iac

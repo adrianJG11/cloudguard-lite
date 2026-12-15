@@ -244,3 +244,30 @@ def test_security_headers_and_rate_limit() -> None:
             assert "retry-after" in blocked.headers
     finally:
         rate_limiter.max_requests = original_limit
+
+
+def test_scan_supports_terraform_and_rejects_unknown_file_type() -> None:
+    seen_files: list[str] = []
+
+    def fake_trivy_run(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        temp_dir = Path(cmd[-1])
+        seen_files.extend(p.name for p in temp_dir.iterdir())
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout='{"Results": []}', stderr="")
+
+    with patch("backend.app.scanner.subprocess.run", side_effect=fake_trivy_run):
+        response = client.post(
+            "/scan",
+            json={
+                "file_type": "terraform",
+                "content": 'resource "aws_s3_bucket" "demo" { bucket = "test" }\n',
+            },
+        )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert seen_files == ["main.tf"]
+    assert body["file_type"] == "terraform"
+    assert body["optimizations"] == []
+
+    invalid = client.post("/scan", json={"file_type": "bash", "content": "echo hi"})
+    assert invalid.status_code == 422

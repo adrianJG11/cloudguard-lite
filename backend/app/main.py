@@ -15,7 +15,7 @@ from .scanner import (
     ScanExecutionError,
     ScanTimeoutError,
     TrivyNotFoundError,
-    scan_dockerfile,
+    scan_iac,
 )
 from .schemas import HealthResponse, ScanRequest, ScanResponse
 
@@ -103,8 +103,8 @@ def _get_client_ip(http_request: Request) -> str:
 
 app = FastAPI(
     title="CloudGuard Lite API",
-    description="Backend FastAPI para analizar Dockerfiles con Trivy.",
-    version="1.0.0",
+    description="Backend FastAPI para auditar Dockerfiles, Terraform y Kubernetes con Trivy.",
+    version="1.1.0",
 )
 
 app.add_middleware(
@@ -164,32 +164,37 @@ def scan(request: ScanRequest, http_request: Request) -> ScanResponse:
     started_at = time.perf_counter()
 
     try:
-        security_result = scan_dockerfile(request.content)
+        security_result = scan_iac(request.content, file_type=request.file_type)
     except TrivyNotFoundError as exc:
-        _log_event("scan_error", reason="trivy_not_found")
+        _log_event("scan_error", reason="trivy_not_found", file_type=request.file_type)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=str(exc),
         ) from exc
     except ScanTimeoutError as exc:
-        _log_event("scan_error", reason="timeout")
+        _log_event("scan_error", reason="timeout", file_type=request.file_type)
         raise HTTPException(
             status_code=status.HTTP_504_GATEWAY_TIMEOUT,
             detail=str(exc),
         ) from exc
     except ScanExecutionError as exc:
-        _log_event("scan_error", reason="execution_error")
+        _log_event("scan_error", reason="execution_error", file_type=request.file_type)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=str(exc),
         ) from exc
 
-    optimizations = analyze_dockerfile_optimizations(request.content)
+    optimizations = (
+        analyze_dockerfile_optimizations(request.content)
+        if request.file_type == "dockerfile"
+        else []
+    )
     score, grade = calculate_health_score(security_result.severity_counts, optimizations)
     duration_ms = round((time.perf_counter() - started_at) * 1000, 1)
 
     _log_event(
         "scan_completed",
+        file_type=request.file_type,
         duration_ms=duration_ms,
         total_findings=security_result.total_findings,
         total_optimizations=len(optimizations),
@@ -198,6 +203,7 @@ def scan(request: ScanRequest, http_request: Request) -> ScanResponse:
     )
 
     return ScanResponse(
+        file_type=request.file_type,
         total_findings=security_result.total_findings,
         severity_counts=security_result.severity_counts,
         findings=security_result.findings,

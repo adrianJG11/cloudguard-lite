@@ -5,31 +5,36 @@ from pydantic import BaseModel, Field, field_validator
 MAX_DOCKERFILE_BYTES = 50 * 1024  # 50 KB
 
 SeverityLevel = Literal["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"]
+FileType = Literal["dockerfile", "terraform", "kubernetes"]
 OptimizationCategory = Literal["CACHING", "IMAGE_SIZE", "LAYERS", "RUNTIME"]
 OptimizationImpact = Literal["HIGH", "MEDIUM", "LOW"]
 ScoreGrade = Literal["A", "B", "C", "D", "F"]
 
 
 class ScanRequest(BaseModel):
-    """Solicitud de escaneo con el contenido de un Dockerfile en texto plano."""
+    """Solicitud de escaneo con el contenido de un archivo IaC en texto plano."""
 
     content: str = Field(
         ...,
         min_length=1,
         max_length=MAX_DOCKERFILE_BYTES,
-        description="Contenido del Dockerfile en texto plano (máximo 50 KB).",
+        description="Contenido del archivo IaC en texto plano (máximo 50 KB).",
+    )
+    file_type: FileType = Field(
+        default="dockerfile",
+        description="Tipo de archivo IaC a auditar: dockerfile, terraform o kubernetes.",
     )
 
     @field_validator("content")
     @classmethod
     def validate_dockerfile_content(cls, value: str) -> str:
         if not value.strip():
-            raise ValueError("El contenido del Dockerfile no puede estar vacío.")
+            raise ValueError("El contenido del archivo no puede estar vacío.")
 
         size_bytes = len(value.encode("utf-8"))
         if size_bytes > MAX_DOCKERFILE_BYTES:
             raise ValueError(
-                f"El contenido del Dockerfile excede el máximo permitido de 50 KB ({size_bytes} bytes)."
+                f"El contenido excede el máximo permitido de 50 KB ({size_bytes} bytes)."
             )
         return value
 
@@ -66,8 +71,9 @@ class OptimizationTip(BaseModel):
 
 
 class ScanResponse(BaseModel):
-    """Resultado consolidado del escaneo de seguridad y rendimiento de un Dockerfile."""
+    """Resultado consolidado del escaneo de seguridad y rendimiento."""
 
+    file_type: FileType = Field(default="dockerfile", description="Tipo de archivo analizado.")
     total_findings: int = Field(..., ge=0, description="Número total de hallazgos de seguridad.")
     severity_counts: SeverityCounts = Field(
         default_factory=SeverityCounts,
