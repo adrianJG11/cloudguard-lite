@@ -4,48 +4,139 @@
   const MAX_BYTES = 50 * 1024;
   const API_BASE = window.location.protocol === "file:" ? "http://127.0.0.1:8000" : "";
 
-  const VULNERABLE_DOCKERFILE_EXAMPLE = [
-    "# Ejemplo con fallos típicos de seguridad y rendimiento (muy comunes en Dockerfiles de IA)",
-    "FROM python:3.12",
-    "",
-    "ENV AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
-    "USER root",
-    "",
-    "WORKDIR /app",
-    "RUN apt-get update",
-    "RUN apt-get install -y build-essential curl sudo",
-    "COPY . .",
-    "RUN pip install -r requirements.txt",
-    "",
-    "EXPOSE 22 8000",
-    "CMD [\"python\", \"app.py\"]",
-  ].join("\n");
-
-  const OPTIMIZED_DOCKERFILE_EXAMPLE = [
-    "# Ejemplo endurecido y optimizado para caché de capas",
-    "FROM python:3.12-slim",
-    "",
-    "ENV PYTHONDONTWRITEBYTECODE=1 \\",
-    "    PYTHONUNBUFFERED=1",
-    "",
-    "WORKDIR /app",
-    "",
-    "COPY requirements.txt .",
-    "RUN pip install --no-cache-dir -r requirements.txt",
-    "",
-    "RUN groupadd --gid 10001 appuser \\",
-    "    && useradd --uid 10001 --gid appuser --create-home --shell /usr/sbin/nologin appuser",
-    "",
-    "COPY --chown=appuser:appuser src/ ./src/",
-    "",
-    "USER appuser",
-    "EXPOSE 8000",
-    "",
-    "HEALTHCHECK --interval=30s --timeout=5s --retries=3 \\",
-    "    CMD [\"python\", \"-c\", \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\"]",
-    "",
-    "CMD [\"python\", \"-m\", \"src.main\"]",
-  ].join("\n");
+  const FILE_TYPE_CONFIG = {
+    dockerfile: {
+      label: "Dockerfile",
+      buttonText: "Auditar Dockerfile",
+      placeholder:
+        "FROM python:3.12-slim\nWORKDIR /app\nCOPY requirements.txt .\nRUN pip install --no-cache-dir -r requirements.txt\nUSER nobody\nCMD [\"python\", \"app.py\"]",
+      vulnerable: [
+        "# Ejemplo con fallos típicos de seguridad y rendimiento (muy comunes en Dockerfiles de IA)",
+        "FROM python:3.12",
+        "",
+        "ENV AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+        "USER root",
+        "",
+        "WORKDIR /app",
+        "RUN apt-get update",
+        "RUN apt-get install -y build-essential curl sudo",
+        "COPY . .",
+        "RUN pip install -r requirements.txt",
+        "",
+        "EXPOSE 22 8000",
+        "CMD [\"python\", \"app.py\"]",
+      ].join("\n"),
+      secure: [
+        "# Ejemplo endurecido y optimizado para caché de capas",
+        "FROM python:3.12-slim",
+        "",
+        "ENV PYTHONDONTWRITEBYTECODE=1 \\",
+        "    PYTHONUNBUFFERED=1",
+        "",
+        "WORKDIR /app",
+        "",
+        "COPY requirements.txt .",
+        "RUN pip install --no-cache-dir -r requirements.txt",
+        "",
+        "RUN groupadd --gid 10001 appuser \\",
+        "    && useradd --uid 10001 --gid appuser --create-home --shell /usr/sbin/nologin appuser",
+        "",
+        "COPY --chown=appuser:appuser src/ ./src/",
+        "",
+        "USER appuser",
+        "EXPOSE 8000",
+        "",
+        "HEALTHCHECK --interval=30s --timeout=5s --retries=3 \\",
+        "    CMD [\"python\", \"-c\", \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\"]",
+        "",
+        "CMD [\"python\", \"-m\", \"src.main\"]",
+      ].join("\n"),
+    },
+    terraform: {
+      label: "Terraform",
+      buttonText: "Auditar Terraform",
+      placeholder:
+        "resource \"aws_s3_bucket\" \"example\" {\n  bucket = \"my-secure-bucket\"\n}",
+      vulnerable: [
+        "# Ejemplo Terraform vulnerable: SSH abierto a todo Internet y ECR mutable",
+        "resource \"aws_security_group\" \"wide_open\" {",
+        "  name = \"allow-all-ssh\"",
+        "",
+        "  ingress {",
+        "    from_port   = 22",
+        "    to_port     = 22",
+        "    protocol    = \"tcp\"",
+        "    cidr_blocks = [\"0.0.0.0/0\"]",
+        "  }",
+        "}",
+        "",
+        "resource \"aws_ecr_repository\" \"app\" {",
+        "  name                 = \"demo-app\"",
+        "  image_tag_mutability = \"MUTABLE\"",
+        "}",
+      ].join("\n"),
+      secure: [
+        "# Ejemplo Terraform endurecido",
+        "resource \"aws_ecr_repository\" \"app\" {",
+        "  name                 = \"demo-app\"",
+        "  image_tag_mutability = \"IMMUTABLE\"",
+        "",
+        "  image_scanning_configuration {",
+        "    scan_on_push = true",
+        "  }",
+        "}",
+      ].join("\n"),
+    },
+    kubernetes: {
+      label: "Kubernetes",
+      buttonText: "Auditar Kubernetes",
+      placeholder:
+        "apiVersion: v1\nkind: Pod\nmetadata:\n  name: demo\nspec:\n  containers:\n    - name: app\n      image: nginx:1.27",
+      vulnerable: [
+        "# Ejemplo Kubernetes vulnerable: privilegiado, root y sin límites de recursos",
+        "apiVersion: v1",
+        "kind: Pod",
+        "metadata:",
+        "  name: insecure-app",
+        "spec:",
+        "  containers:",
+        "    - name: app",
+        "      image: python:latest",
+        "      securityContext:",
+        "        privileged: true",
+        "        runAsUser: 0",
+      ].join("\n"),
+      secure: [
+        "# Ejemplo Kubernetes endurecido",
+        "apiVersion: v1",
+        "kind: Pod",
+        "metadata:",
+        "  name: secure-app",
+        "spec:",
+        "  automountServiceAccountToken: false",
+        "  securityContext:",
+        "    runAsNonRoot: true",
+        "    runAsUser: 10001",
+        "    seccompProfile:",
+        "      type: RuntimeDefault",
+        "  containers:",
+        "    - name: app",
+        "      image: python:3.12-slim",
+        "      securityContext:",
+        "        allowPrivilegeEscalation: false",
+        "        readOnlyRootFilesystem: true",
+        "        capabilities:",
+        "          drop: [\"ALL\"]",
+        "      resources:",
+        "        requests:",
+        "          cpu: \"100m\"",
+        "          memory: \"128Mi\"",
+        "        limits:",
+        "          cpu: \"250m\"",
+        "          memory: \"256Mi\"",
+      ].join("\n"),
+    },
+  };
 
   const SEVERITY_STYLES = {
     CRITICAL: {
@@ -90,9 +181,14 @@
     RUNTIME: "RUNTIME",
   };
 
-  // Referencias al DOM
   const dom = {
     dockerfileInput: document.getElementById("dockerfile-input"),
+    dropZone: document.getElementById("drop-zone"),
+    uploadBtn: document.getElementById("upload-btn"),
+    fileUploadInput: document.getElementById("file-upload-input"),
+    loadedFilename: document.getElementById("loaded-filename"),
+    fileTypeButtons: Array.from(document.querySelectorAll(".file-type-btn")),
+
     loadExampleBtn: document.getElementById("load-example-btn"),
     loadOptimizedBtn: document.getElementById("load-optimized-btn"),
     clearBtn: document.getElementById("clear-btn"),
@@ -108,6 +204,8 @@
 
     resultsSection: document.getElementById("results-section"),
     resultsSubtitle: document.getElementById("results-subtitle"),
+    exportMdBtn: document.getElementById("export-md-btn"),
+    exportJsonBtn: document.getElementById("export-json-btn"),
     gradeBadge: document.getElementById("grade-badge"),
     scoreValue: document.getElementById("score-value"),
 
@@ -122,6 +220,8 @@
     perfPanel: document.getElementById("perf-panel"),
     cleanState: document.getElementById("clean-state"),
     perfCleanState: document.getElementById("perf-clean-state"),
+    perfCleanTitle: document.getElementById("perf-clean-title"),
+    perfCleanDesc: document.getElementById("perf-clean-desc"),
     findingsList: document.getElementById("findings-list"),
     optimizationsList: document.getElementById("optimizations-list"),
 
@@ -133,13 +233,14 @@
   };
 
   const state = {
+    fileType: "dockerfile",
     findings: [],
     optimizations: [],
+    lastResult: null,
     activeFilter: "ALL",
     activeTab: "security",
   };
 
-  // Utilidades
   function getUtf8ByteLength(text) {
     return new TextEncoder().encode(text).length;
   }
@@ -169,8 +270,81 @@
     dom.errorBanner.classList.remove("flex");
   }
 
+  function setLoadedFilename(filename) {
+    if (filename) {
+      dom.loadedFilename.textContent = filename;
+      dom.loadedFilename.classList.remove("hidden");
+    } else {
+      dom.loadedFilename.textContent = "";
+      dom.loadedFilename.classList.add("hidden");
+    }
+  }
+
+  function setFileType(fileType) {
+    if (!FILE_TYPE_CONFIG[fileType]) {
+      return;
+    }
+    state.fileType = fileType;
+    const cfg = FILE_TYPE_CONFIG[fileType];
+
+    for (const btn of dom.fileTypeButtons) {
+      const isSelected = btn.dataset.fileType === fileType;
+      btn.className = isSelected
+        ? "file-type-btn rounded-lg bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition"
+        : "file-type-btn rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-400 transition hover:text-white";
+    }
+
+    dom.dockerfileInput.placeholder = cfg.placeholder;
+    if (!dom.scanBtn.disabled) {
+      dom.scanBtnLabel.textContent = cfg.buttonText;
+    }
+  }
+
+  function detectFileTypeFromName(filename) {
+    const lower = filename.toLowerCase();
+    if (lower.endsWith(".tf")) {
+      return "terraform";
+    }
+    if (lower.endsWith(".yaml") || lower.endsWith(".yml")) {
+      return "kubernetes";
+    }
+    if (lower === "dockerfile" || lower.includes("dockerfile")) {
+      return "dockerfile";
+    }
+    return null;
+  }
+
+  async function handleFileLoad(file) {
+    hideError();
+    if (!file) {
+      return;
+    }
+
+    if (file.size > MAX_BYTES) {
+      showError(
+        `El archivo '${file.name}' pesa ${file.size.toLocaleString("es-ES")} bytes y supera el límite de 50 KB.`
+      );
+      return;
+    }
+
+    try {
+      const text = await file.text();
+      const detectedType = detectFileTypeFromName(file.name);
+      if (detectedType) {
+        setFileType(detectedType);
+      }
+      dom.dockerfileInput.value = text;
+      setLoadedFilename(file.name);
+      updateByteCounter();
+      dom.dockerfileInput.focus();
+    } catch {
+      showError(`No se pudo leer el archivo '${file.name}'.`);
+    }
+  }
+
   function setLoading(isLoading) {
     dom.scanBtn.disabled = isLoading;
+    dom.uploadBtn.disabled = isLoading;
     dom.loadExampleBtn.disabled = isLoading;
     dom.loadOptimizedBtn.disabled = isLoading;
     dom.clearBtn.disabled = isLoading;
@@ -178,7 +352,9 @@
     dom.scanIcon.classList.toggle("hidden", isLoading);
     dom.scanSpinner.classList.toggle("hidden", !isLoading);
     dom.loadingPanel.classList.toggle("hidden", !isLoading);
-    dom.scanBtnLabel.textContent = isLoading ? "Auditando..." : "Auditar Dockerfile";
+    dom.scanBtnLabel.textContent = isLoading
+      ? "Auditando..."
+      : FILE_TYPE_CONFIG[state.fileType].buttonText;
   }
 
   function extractErrorDetail(payload, fallbackMessage) {
@@ -199,7 +375,6 @@
     return fallbackMessage;
   }
 
-  // Constructores de nodos DOM seguros (exclusivamente textContent, cero innerHTML)
   function createChevronSvg() {
     const svgNS = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(svgNS, "svg");
@@ -318,7 +493,7 @@
       fixLabel: "Recomendación de arreglo",
       fixText: finding.resolution
         ? String(finding.resolution)
-        : "Revisa la configuración del Dockerfile para corregir este hallazgo.",
+        : "Revisa la configuración del archivo para corregir este hallazgo.",
       fixColor: "emerald",
     });
   }
@@ -361,7 +536,6 @@
     });
   }
 
-  // Renderizado de pestañas y listas
   function renderFindingsList() {
     dom.findingsList.replaceChildren();
 
@@ -392,10 +566,19 @@
     dom.findingsList.appendChild(fragment);
   }
 
-  function renderOptimizationsList() {
+  function renderOptimizationsList(scannedFileType) {
     dom.optimizationsList.replaceChildren();
 
     if (state.optimizations.length === 0) {
+      if (scannedFileType !== "dockerfile") {
+        dom.perfCleanTitle.textContent = "Reglas de caché exclusivas de Dockerfile";
+        dom.perfCleanDesc.textContent =
+          "Para Terraform y Kubernetes el análisis se centra en las reglas de seguridad de Trivy.";
+      } else {
+        dom.perfCleanTitle.textContent = "Caché y rendimiento óptimos";
+        dom.perfCleanDesc.textContent =
+          "No se detectaron anti-patrones de caché de capas ni de tamaño de imagen en este Dockerfile.";
+      }
       dom.perfCleanState.classList.remove("hidden");
       return;
     }
@@ -438,6 +621,7 @@
   }
 
   function renderScanResults(data) {
+    const scannedType = typeof data.file_type === "string" ? data.file_type : state.fileType;
     const counts = data.severity_counts || {};
     const findings = Array.isArray(data.findings) ? data.findings : [];
     const optimizations = Array.isArray(data.optimizations) ? data.optimizations : [];
@@ -459,35 +643,99 @@
     dom.gradeBadge.className = `flex h-10 w-10 items-center justify-center rounded-xl border font-mono text-xl font-bold ${GRADE_STYLES[grade]}`;
     dom.scoreValue.textContent = `${score} / 100`;
 
+    const typeLabel = FILE_TYPE_CONFIG[scannedType]?.label || scannedType;
     const nowLabel = new Date().toLocaleTimeString("es-ES", {
       hour: "2-digit",
       minute: "2-digit",
       second: "2-digit",
     });
-    dom.resultsSubtitle.textContent = `Último escaneo completado a las ${nowLabel} · Haz clic en cada hallazgo para ver la solución.`;
+    dom.resultsSubtitle.textContent = `Auditoría de ${typeLabel} completada a las ${nowLabel} · Haz clic en cada hallazgo para ver la solución.`;
 
+    state.lastResult = data;
     state.findings = findings;
     state.optimizations = optimizations;
     setActiveFilter("ALL");
-    renderOptimizationsList();
+    renderOptimizationsList(scannedType);
     setActiveTab(findings.length === 0 && optimizations.length > 0 ? "perf" : "security");
     dom.resultsSection.classList.remove("hidden");
   }
 
-  // Llamada principal al backend
+  // Exportación de informes (100% en cliente)
+  function downloadTextFile(filename, content, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function buildMarkdownReport(data) {
+    const typeLabel = FILE_TYPE_CONFIG[data.file_type]?.label || data.file_type || "IaC";
+    const counts = data.severity_counts || {};
+    const lines = [
+      `# Informe de Auditoría — CloudGuard Lite`,
+      "",
+      `- **Tipo de archivo:** ${typeLabel}`,
+      `- **Puntuación:** ${data.score ?? 100}/100 (Nota **${data.grade ?? "A"}**)`,
+      `- **Hallazgos de seguridad:** ${data.total_findings ?? 0} (CRITICAL: ${counts.CRITICAL ?? 0}, HIGH: ${counts.HIGH ?? 0}, MEDIUM: ${counts.MEDIUM ?? 0}, LOW: ${counts.LOW ?? 0})`,
+      `- **Optimizaciones detectadas:** ${data.total_optimizations ?? 0}`,
+      "",
+      "## Seguridad (Trivy)",
+      "",
+    ];
+
+    const findings = Array.isArray(data.findings) ? data.findings : [];
+    if (findings.length === 0) {
+      lines.push("Sin hallazgos de seguridad detectados.", "");
+    } else {
+      for (const f of findings) {
+        lines.push(`### [${f.severity}] ${f.id} — ${f.title}`);
+        if (f.description) {
+          lines.push(`- **Riesgo:** ${f.description}`);
+        }
+        if (f.resolution) {
+          lines.push(`- **Solución:** ${f.resolution}`);
+        }
+        lines.push("");
+      }
+    }
+
+    const optimizations = Array.isArray(data.optimizations) ? data.optimizations : [];
+    if (optimizations.length > 0) {
+      lines.push("## Rendimiento y Caché", "");
+      for (const tip of optimizations) {
+        const lineInfo = typeof tip.line === "number" ? ` (Línea ${tip.line})` : "";
+        lines.push(`### [${tip.impact}] ${tip.id} (${tip.category})${lineInfo} — ${tip.title}`);
+        if (tip.description) {
+          lines.push(`- **Detalle:** ${tip.description}`);
+        }
+        if (tip.resolution) {
+          lines.push(`- **Cómo optimizarlo:** ${tip.resolution}`);
+        }
+        lines.push("");
+      }
+    }
+
+    return lines.join("\n");
+  }
+
   async function runScan() {
     hideError();
     const content = dom.dockerfileInput.value;
 
     if (!content.trim()) {
-      showError("Introduce o pega el contenido de un Dockerfile antes de auditar.");
+      showError("Introduce, pega o arrastra un archivo antes de auditar.");
       dom.dockerfileInput.focus();
       return;
     }
 
     const byteSize = getUtf8ByteLength(content);
     if (byteSize > MAX_BYTES) {
-      showError(`El Dockerfile supera el límite máximo permitido de 50 KB (${byteSize.toLocaleString("es-ES")} bytes).`);
+      showError(`El contenido supera el límite máximo permitido de 50 KB (${byteSize.toLocaleString("es-ES")} bytes).`);
       return;
     }
 
@@ -498,7 +746,7 @@
       const response = await fetch(`${API_BASE}/scan`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content }),
+        body: JSON.stringify({ content, file_type: state.fileType }),
       });
 
       let data = null;
@@ -527,22 +775,55 @@
     }
   }
 
-  function loadTemplate(templateText) {
-    dom.dockerfileInput.value = templateText;
+  function loadTemplate(variant) {
+    const cfg = FILE_TYPE_CONFIG[state.fileType];
+    dom.dockerfileInput.value = variant === "vulnerable" ? cfg.vulnerable : cfg.secure;
+    setLoadedFilename("");
     hideError();
     updateByteCounter();
     dom.dockerfileInput.focus();
   }
 
-  // Eventos
-  dom.loadExampleBtn.addEventListener("click", () => loadTemplate(VULNERABLE_DOCKERFILE_EXAMPLE));
-  dom.loadOptimizedBtn.addEventListener("click", () => loadTemplate(OPTIMIZED_DOCKERFILE_EXAMPLE));
+  // Eventos de tipo de archivo y plantillas
+  for (const btn of dom.fileTypeButtons) {
+    btn.addEventListener("click", () => setFileType(btn.dataset.fileType || "dockerfile"));
+  }
 
+  dom.loadExampleBtn.addEventListener("click", () => loadTemplate("vulnerable"));
+  dom.loadOptimizedBtn.addEventListener("click", () => loadTemplate("secure"));
+
+  // Eventos de subida de archivo y drag & drop
+  dom.uploadBtn.addEventListener("click", () => dom.fileUploadInput.click());
+  dom.fileUploadInput.addEventListener("change", (event) => {
+    const file = event.target.files?.[0];
+    handleFileLoad(file);
+    dom.fileUploadInput.value = "";
+  });
+
+  dom.dropZone.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    dom.dockerfileInput.classList.add("border-cyan-400", "ring-2", "ring-cyan-400/40");
+  });
+
+  dom.dropZone.addEventListener("dragleave", () => {
+    dom.dockerfileInput.classList.remove("border-cyan-400", "ring-2", "ring-cyan-400/40");
+  });
+
+  dom.dropZone.addEventListener("drop", (event) => {
+    event.preventDefault();
+    dom.dockerfileInput.classList.remove("border-cyan-400", "ring-2", "ring-cyan-400/40");
+    const file = event.dataTransfer?.files?.[0];
+    handleFileLoad(file);
+  });
+
+  // Limpiar y exportar
   dom.clearBtn.addEventListener("click", () => {
     dom.dockerfileInput.value = "";
+    setLoadedFilename("");
     hideError();
     updateByteCounter();
     dom.resultsSection.classList.add("hidden");
+    state.lastResult = null;
     state.findings = [];
     state.optimizations = [];
     dom.findingsList.replaceChildren();
@@ -550,8 +831,31 @@
     dom.dockerfileInput.focus();
   });
 
-  dom.dockerfileInput.addEventListener("input", updateByteCounter);
+  dom.exportMdBtn.addEventListener("click", () => {
+    if (!state.lastResult) {
+      return;
+    }
+    const suffix = state.lastResult.file_type || state.fileType;
+    downloadTextFile(
+      `cloudguard-report-${suffix}.md`,
+      buildMarkdownReport(state.lastResult),
+      "text/markdown;charset=utf-8"
+    );
+  });
 
+  dom.exportJsonBtn.addEventListener("click", () => {
+    if (!state.lastResult) {
+      return;
+    }
+    const suffix = state.lastResult.file_type || state.fileType;
+    downloadTextFile(
+      `cloudguard-report-${suffix}.json`,
+      JSON.stringify(state.lastResult, null, 2),
+      "application/json;charset=utf-8"
+    );
+  });
+
+  dom.dockerfileInput.addEventListener("input", updateByteCounter);
   dom.dockerfileInput.addEventListener("keydown", (event) => {
     if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
       event.preventDefault();
@@ -569,5 +873,6 @@
     btn.addEventListener("click", () => setActiveFilter(btn.dataset.filter || "ALL"));
   }
 
+  setFileType("dockerfile");
   updateByteCounter();
 })();

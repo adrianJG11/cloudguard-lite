@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CloudGuard Lite — Auditoría de Seguridad y Rendimiento de Dockerfiles</title>
+  <title>CloudGuard Lite — Auditoría DevSecOps de Dockerfiles, Terraform y Kubernetes</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -52,7 +52,7 @@
             CloudGuard <span class="text-cyan-400">Lite</span>
           </h1>
           <p class="text-xs text-slate-400">
-            Auditor DevSecOps · Seguridad con Trivy + Optimización de caché y tamaño
+            Auditor IaC DevSecOps · Dockerfile, Terraform y Kubernetes con Trivy + Optimización
           </p>
         </div>
       </div>
@@ -63,69 +63,95 @@
     <!-- Resumen visual de capacidades -->
     <section aria-label="Qué analiza CloudGuard Lite" class="grid gap-3 sm:grid-cols-3">
       <div class="rounded-xl border border-slate-800/90 bg-slate-900/60 p-4">
-        <p class="text-xs font-semibold uppercase tracking-wider text-red-400">Seguridad · Trivy</p>
+        <p class="text-xs font-semibold uppercase tracking-wider text-red-400">Seguridad IaC · Trivy</p>
         <p class="mt-1 text-xs leading-relaxed text-slate-300">
-          Detecta ejecución como <code class="font-mono text-slate-200">root</code>, tags <code class="font-mono text-slate-200">:latest</code>, secretos en <code class="font-mono text-slate-200">ENV</code>, puertos peligrosos y falta de <code class="font-mono text-slate-200">HEALTHCHECK</code>.
+          Audita <code class="font-mono text-slate-200">Dockerfile</code>, <code class="font-mono text-slate-200">Terraform (.tf)</code> y <code class="font-mono text-slate-200">Kubernetes (.yaml)</code> buscando permisos excesivos, secretos, puertos abiertos y contenedores privilegiados.
         </p>
       </div>
       <div class="rounded-xl border border-slate-800/90 bg-slate-900/60 p-4">
         <p class="text-xs font-semibold uppercase tracking-wider text-cyan-400">Rendimiento y Caché</p>
         <p class="mt-1 text-xs leading-relaxed text-slate-300">
-          Detecta <code class="font-mono text-slate-200">COPY . .</code> antes de instalar dependencias, imágenes base pesadas, cachés sin limpiar (<code class="font-mono text-slate-200">pip</code>/<code class="font-mono text-slate-200">uv</code>/<code class="font-mono text-slate-200">apt</code>) y compiladores en producción.
+          En Dockerfiles detecta <code class="font-mono text-slate-200">COPY . .</code> antes de instalar dependencias, imágenes base pesadas, cachés sin limpiar y compiladores en producción.
         </p>
       </div>
       <div class="rounded-xl border border-slate-800/90 bg-slate-900/60 p-4">
-        <p class="text-xs font-semibold uppercase tracking-wider text-emerald-400">Nota y Soluciones</p>
+        <p class="text-xs font-semibold uppercase tracking-wider text-emerald-400">Nota, Subida y Exportación</p>
         <p class="mt-1 text-xs leading-relaxed text-slate-300">
-          Calcula una puntuación global <code class="font-mono text-slate-200">A–F (0–100)</code>, indica la línea exacta de cada cuello de botella y propone el arreglo concreto.
+          Arrastra archivos desde tu equipo, obtén una nota <code class="font-mono text-slate-200">A–F (0–100)</code> y exporta el informe listo en <code class="font-mono text-slate-200">Markdown</code> o <code class="font-mono text-slate-200">JSON</code>.
         </p>
       </div>
     </section>
 
     <!-- Panel del editor -->
     <section aria-labelledby="editor-heading" class="rounded-2xl border border-slate-800 bg-slate-900/75 p-5 shadow-2xl shadow-black/40 sm:p-6">
-      <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div class="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h2 id="editor-heading" class="text-base font-semibold text-white">
-            Contenido del Dockerfile
+            Archivo IaC a auditar
           </h2>
           <p class="text-xs text-slate-400">
-            Pega tu Dockerfile en texto plano o carga una plantilla de prueba para comparar resultados (máx. 50 KB).
+            Elige el formato, pega el contenido o arrastra un archivo directamente al editor (máx. 50 KB).
           </p>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2">
-          <button
-            id="load-example-btn"
-            type="button"
-            class="inline-flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-300 transition hover:border-amber-400/50 hover:bg-amber-500/20 focus:outline-none focus:ring-2 focus:ring-amber-400/50"
-          >
-            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
-            </svg>
-            Cargar ejemplo vulnerable
+        <!-- Selector de tipo de archivo IaC -->
+        <div class="inline-flex self-start rounded-xl border border-slate-800 bg-slate-950/90 p-1 lg:self-auto" role="group" aria-label="Tipo de archivo IaC">
+          <button type="button" data-file-type="dockerfile" class="file-type-btn rounded-lg bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition">
+            Dockerfile
           </button>
-
-          <button
-            id="load-optimized-btn"
-            type="button"
-            class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-300 transition hover:border-emerald-400/50 hover:bg-emerald-500/20 focus:outline-none focus:ring-2 focus:ring-emerald-400/50"
-          >
-            Cargar ejemplo optimizado
+          <button type="button" data-file-type="terraform" class="file-type-btn rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-400 transition hover:text-white">
+            Terraform (.tf)
           </button>
-
-          <button
-            id="clear-btn"
-            type="button"
-            class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-slate-800 hover:text-white focus:outline-none focus:ring-2 focus:ring-slate-500"
-          >
-            Limpiar
+          <button type="button" data-file-type="kubernetes" class="file-type-btn rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-400 transition hover:text-white">
+            Kubernetes (.yaml)
           </button>
         </div>
       </div>
 
-      <div class="relative">
-        <label for="dockerfile-input" class="sr-only">Dockerfile en texto plano</label>
+      <!-- Barra de acciones rápidas del editor -->
+      <div class="mb-3 flex flex-wrap items-center gap-2">
+        <button
+          id="upload-btn"
+          type="button"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-3 py-1.5 text-xs font-medium text-cyan-200 transition hover:border-cyan-400/60 hover:bg-cyan-500/20 focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
+        >
+          <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+          </svg>
+          Subir archivo
+        </button>
+        <input id="file-upload-input" type="file" class="hidden" accept=".tf,.yaml,.yml,.dockerfile,Dockerfile,*" />
+
+        <button
+          id="load-example-btn"
+          type="button"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-300 transition hover:border-amber-400/50 hover:bg-amber-500/20 focus:outline-none focus:ring-2 focus:ring-amber-400/50"
+        >
+          Cargar ejemplo vulnerable
+        </button>
+
+        <button
+          id="load-optimized-btn"
+          type="button"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 transition hover:border-emerald-400/50 hover:bg-emerald-500/20 focus:outline-none focus:ring-2 focus:ring-emerald-400/50"
+        >
+          Cargar ejemplo seguro
+        </button>
+
+        <button
+          id="clear-btn"
+          type="button"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-slate-800 hover:text-white focus:outline-none focus:ring-2 focus:ring-slate-500"
+        >
+          Limpiar
+        </button>
+
+        <span id="loaded-filename" class="hidden rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1 font-mono text-[11px] text-slate-300"></span>
+      </div>
+
+      <!-- Zona de texto con soporte drag & drop -->
+      <div id="drop-zone" class="relative rounded-xl transition">
+        <label for="dockerfile-input" class="sr-only">Contenido del archivo IaC en texto plano</label>
         <textarea
           id="dockerfile-input"
           rows="14"
@@ -136,10 +162,10 @@
       </div>
 
       <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div class="flex flex-wrap items-center gap-4 text-xs text-slate-400">
+        <div class="flex flex-wrap items-center gap-3 text-xs text-slate-400">
           <span id="byte-counter" class="font-mono">0 B / 51.200 B (50 KB)</span>
           <span class="hidden text-slate-600 sm:inline">·</span>
-          <span class="hidden text-slate-500 sm:inline">Atajo: Ctrl + Enter para auditar</span>
+          <span class="hidden text-slate-500 sm:inline">Arrastra un archivo o pulsa Ctrl + Enter</span>
         </div>
 
         <button
@@ -187,12 +213,12 @@
         </svg>
       </div>
       <p class="mt-4 text-sm font-medium text-white">Ejecutando auditoría de seguridad y rendimiento...</p>
-      <p class="mt-1 text-xs text-slate-400">Analizando misconfigurations con Trivy y reglas de caché/tamaño.</p>
+      <p class="mt-1 text-xs text-slate-400">Analizando misconfigurations con Trivy y reglas de optimización.</p>
     </section>
 
     <!-- Zona de resultados -->
     <section id="results-section" aria-labelledby="results-heading" class="hidden space-y-6">
-      <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <h2 id="results-heading" class="text-lg font-semibold text-white">
             Resultados de la auditoría
@@ -200,14 +226,34 @@
           <p id="results-subtitle" class="text-xs text-slate-400"></p>
         </div>
 
-        <!-- Puntuación global -->
-        <div id="score-card" class="inline-flex items-center gap-3 self-start rounded-2xl border border-slate-700 bg-slate-900/90 px-4 py-2.5 sm:self-auto">
-          <div id="grade-badge" class="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-500/40 bg-emerald-500/15 font-mono text-xl font-bold text-emerald-300">
-            A
+        <div class="flex flex-wrap items-center gap-3">
+          <!-- Botones de exportación -->
+          <div class="inline-flex items-center gap-2">
+            <button
+              id="export-md-btn"
+              type="button"
+              class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-cyan-500/50 hover:text-cyan-200"
+            >
+              Exportar Markdown
+            </button>
+            <button
+              id="export-json-btn"
+              type="button"
+              class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-cyan-500/50 hover:text-cyan-200"
+            >
+              Exportar JSON
+            </button>
           </div>
-          <div>
-            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Salud del Dockerfile</p>
-            <p id="score-value" class="font-mono text-sm font-semibold text-white">100 / 100</p>
+
+          <!-- Puntuación global -->
+          <div id="score-card" class="inline-flex items-center gap-3 rounded-2xl border border-slate-700 bg-slate-900/90 px-4 py-2">
+            <div id="grade-badge" class="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-500/40 bg-emerald-500/15 font-mono text-xl font-bold text-emerald-300">
+              A
+            </div>
+            <div>
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Salud IaC</p>
+              <p id="score-value" class="font-mono text-sm font-semibold text-white">100 / 100</p>
+            </div>
           </div>
         </div>
       </div>
@@ -314,7 +360,7 @@
           </div>
           <h3 class="mt-3 text-base font-semibold text-emerald-300">Sin hallazgos de seguridad</h3>
           <p class="mt-1 text-xs text-emerald-200/80">
-            Trivy no ha detectado vulnerabilidades ni misconfigurations en el Dockerfile analizado.
+            Trivy no ha detectado vulnerabilidades ni misconfigurations en el archivo analizado.
           </p>
         </div>
 
@@ -329,8 +375,8 @@
               <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
             </svg>
           </div>
-          <h3 class="mt-3 text-base font-semibold text-emerald-300">Caché y rendimiento óptimos</h3>
-          <p class="mt-1 text-xs text-emerald-200/80">
+          <h3 id="perf-clean-title" class="mt-3 text-base font-semibold text-emerald-300">Caché y rendimiento óptimos</h3>
+          <p id="perf-clean-desc" class="mt-1 text-xs text-emerald-200/80">
             No se detectaron anti-patrones de caché de capas ni de tamaño de imagen en este Dockerfile.
           </p>
         </div>
@@ -341,7 +387,7 @@
   </main>
 
   <footer class="mx-auto max-w-6xl px-4 pb-10 pt-2 text-center text-xs text-slate-600 sm:px-6 lg:px-8">
-    CloudGuard Lite · Escaneo local seguro de Dockerfiles con Trivy, FastAPI y motor de optimización
+    CloudGuard Lite · Auditoría IaC segura con Trivy, FastAPI y motor de optimización
   </footer>
 </body>
 </html>
