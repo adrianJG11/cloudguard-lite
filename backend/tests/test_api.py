@@ -4,14 +4,19 @@ import subprocess
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+import pytest
 
-from backend.app.main import app
+from backend.app.main import app, rate_limiter
 from backend.app.scanner import SCAN_TIMEOUT_SECONDS, _parse_trivy_output
 from backend.app.schemas import MAX_DOCKERFILE_BYTES
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def reset_rate_limiter() -> None:
+    rate_limiter.reset()
 
 
 SAMPLE_TRIVY_JSON = {
@@ -217,3 +222,25 @@ def test_scan_real_project_dockerfile_passes_optimizations() -> None:
     assert body["total_optimizations"] == 0
     assert body["score"] == 100
     assert body["grade"] == "A"
+
+
+def test_security_headers_and_rate_limit() -> None:
+    health_resp = client.get("/health")
+    assert health_resp.headers["x-content-type-options"] == "nosniff"
+    assert health_resp.headers["x-frame-options"] == "DENY"
+    assert health_resp.headers["referrer-policy"] == "no-referrer"
+
+    empty_trivy = subprocess.CompletedProcess(
+        args=["trivy"], returncode=0, stdout='{"Results": []}', stderr=""
+    )
+    original_limit = rate_limiter.max_requests
+    rate_limiter.max_requests = 2
+    try:
+        with patch("backend.app.scanner.subprocess.run", return_value=empty_trivy):
+            assert client.post("/scan", json={"content": "FROM alpine:3.20"}).status_code == 200
+            assert client.post("/scan", json={"content": "FROM alpine:3.20"}).status_code == 200
+            blocked = client.post("/scan", json={"content": "FROM alpine:3.20"})
+            assert blocked.status_code == 429
+            assert "retry-after" in blocked.headers
+    finally:
+        rate_limiter.max_requests = original_limit
