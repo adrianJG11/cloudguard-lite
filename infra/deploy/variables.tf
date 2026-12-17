@@ -21,3 +21,14 @@ variable "app_port" {
   type        = number
   default     = 8000
 }
+
+variable "image_tag" {
+  description = "Tag inmutable (SHA del commit) de la imagen publicada en Amazon ECR"
+  type        = string
+}
+
+variable "desired_count" {
+  description = "Numero de tareas Fargate activas en el servicio ECS"
+  type        = number
+  default     = 1
+}
