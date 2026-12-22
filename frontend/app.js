@@ -77,6 +77,16 @@
       ].join("\n"),
       secure: [
         "# Ejemplo Terraform endurecido",
+        "terraform {",
+        "  required_version = \">= 1.6.0\"",
+        "  required_providers {",
+        "    aws = {",
+        "      source  = \"hashicorp/aws\"",
+        "      version = \"~> 5.0\"",
+        "    }",
+        "  }",
+        "}",
+        "",
         "resource \"aws_ecr_repository\" \"app\" {",
         "  name                 = \"demo-app\"",
         "  image_tag_mutability = \"IMMUTABLE\"",
@@ -84,6 +94,11 @@
         "  image_scanning_configuration {",
         "    scan_on_push = true",
         "  }",
+        "}",
+        "",
+        "resource \"aws_ecr_lifecycle_policy\" \"app\" {",
+        "  repository = aws_ecr_repository.app.name",
+        "  policy     = jsonencode({ rules = [] })",
         "}",
       ].join("\n"),
     },
@@ -134,6 +149,14 @@
         "        limits:",
         "          cpu: \"250m\"",
         "          memory: \"256Mi\"",
+        "      livenessProbe:",
+        "        httpGet:",
+        "          path: /health",
+        "          port: 8000",
+        "      readinessProbe:",
+        "        httpGet:",
+        "          path: /health",
+        "          port: 8000",
       ].join("\n"),
     },
   };
@@ -179,6 +202,9 @@
     IMAGE_SIZE: "TAMAÑO",
     LAYERS: "CAPAS",
     RUNTIME: "RUNTIME",
+    RELIABILITY: "FIABILIDAD",
+    MAINTAINABILITY: "MANTENIMIENTO",
+    COST: "COSTE",
   };
 
   const dom = {
@@ -570,10 +596,14 @@
     dom.optimizationsList.replaceChildren();
 
     if (state.optimizations.length === 0) {
-      if (scannedFileType !== "dockerfile") {
-        dom.perfCleanTitle.textContent = "Reglas de caché exclusivas de Dockerfile";
+      if (scannedFileType === "terraform") {
+        dom.perfCleanTitle.textContent = "Buenas prácticas de Terraform óptimas";
         dom.perfCleanDesc.textContent =
-          "Para Terraform y Kubernetes el análisis se centra en las reglas de seguridad de Trivy.";
+          "No se detectaron problemas de versionado, costes ni opciones destructivas en este archivo Terraform.";
+      } else if (scannedFileType === "kubernetes") {
+        dom.perfCleanTitle.textContent = "Buenas prácticas de Kubernetes óptimas";
+        dom.perfCleanDesc.textContent =
+          "No se detectaron ausencias de límites de recursos, sondas de salud ni tags sin fijar en este manifiesto.";
       } else {
         dom.perfCleanTitle.textContent = "Caché y rendimiento óptimos";
         dom.perfCleanDesc.textContent =

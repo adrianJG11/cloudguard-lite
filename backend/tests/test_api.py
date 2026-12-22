@@ -271,3 +271,174 @@ def test_scan_supports_terraform_and_rejects_unknown_file_type() -> None:
 
     invalid = client.post("/scan", json={"file_type": "bash", "content": "echo hi"})
     assert invalid.status_code == 422
+
+
+def test_scan_detects_terraform_best_practice_issues() -> None:
+    terraform_config = "\n".join(
+        [
+            "terraform {",
+            "}",
+            'provider "aws" {',
+            '  region = "eu-north-1"',
+            "}",
+            'resource "aws_cloudwatch_log_group" "app" {',
+            '  name = "/ecs/demo"',
+            "}",
+            'resource "aws_ecr_repository" "app" {',
+            '  name = "demo-app"',
+            "}",
+            'resource "aws_s3_bucket" "data" {',
+            '  bucket        = "demo-bucket"',
+            "  force_destroy = true",
+            "}",
+            'resource "aws_db_instance" "main" {',
+            '  engine              = "postgres"',
+            "  skip_final_snapshot = true",
+            "}",
+        ]
+    )
+    empty_trivy = subprocess.CompletedProcess(
+        args=["trivy"], returncode=0, stdout='{"Results": []}', stderr=""
+    )
+
+    with patch("backend.app.scanner.subprocess.run", return_value=empty_trivy):
+        response = client.post(
+            "/scan",
+            json={"file_type": "terraform", "content": terraform_config},
+        )
+
+    assert response.status_code == 200
+    body = response.json()
+    opt_ids = {tip["id"] for tip in body["optimizations"]}
+    assert opt_ids == {"TF001", "TF002", "TF003"}
+    assert body["total_optimizations"] == 6
+    assert body["score"] < 70
+
+
+def test_scan_clean_terraform_passes_best_practices() -> None:
+    clean_tf = "\n".join(
+        [
+            "terraform {",
+            '  required_version = ">= 1.6.0"',
+            "  required_providers {",
+            "    aws = {",
+            '      source  = "hashicorp/aws"',
+            '      version = "~> 5.0"',
+            "    }",
+            "  }",
+            "}",
+            'provider "aws" {',
+            '  region = "eu-north-1"',
+            "}",
+            'resource "aws_cloudwatch_log_group" "app" {',
+            '  name              = "/ecs/demo"',
+            "  retention_in_days = 7",
+            "}",
+            'resource "aws_ecr_repository" "app" {',
+            '  name = "demo-app"',
+            "}",
+            'resource "aws_ecr_lifecycle_policy" "app" {',
+            "  repository = aws_ecr_repository.app.name",
+            '  policy     = "{}"',
+            "}",
+        ]
+    )
+    empty_trivy = subprocess.CompletedProcess(
+        args=["trivy"], returncode=0, stdout='{"Results": []}', stderr=""
+    )
+
+    with patch("backend.app.scanner.subprocess.run", return_value=empty_trivy):
+        response = client.post(
+            "/scan",
+            json={"file_type": "terraform", "content": clean_tf},
+        )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["optimizations"] == []
+    assert body["score"] == 100
+    assert body["grade"] == "A"
+
+
+def test_scan_detects_kubernetes_best_practice_issues() -> None:
+    k8s_manifest = "\n".join(
+        [
+            "apiVersion: apps/v1",
+            "kind: Deployment",
+            "metadata:",
+            "  name: web-app",
+            "spec:",
+            "  replicas: 1",
+            "  template:",
+            "    spec:",
+            "      containers:",
+            "        - name: api",
+            "          image: python:latest",
+            "        - name: sidecar",
+            "          image: busybox",
+        ]
+    )
+    empty_trivy = subprocess.CompletedProcess(
+        args=["trivy"], returncode=0, stdout='{"Results": []}', stderr=""
+    )
+
+    with patch("backend.app.scanner.subprocess.run", return_value=empty_trivy):
+        response = client.post(
+            "/scan",
+            json={"file_type": "kubernetes", "content": k8s_manifest},
+        )
+
+    assert response.status_code == 200
+    body = response.json()
+    opt_ids = {tip["id"] for tip in body["optimizations"]}
+    assert opt_ids == {"K8S001", "K8S002", "K8S003", "K8S004"}
+    assert body["total_optimizations"] == 7
+    assert body["score"] < 60
+
+
+def test_scan_clean_kubernetes_manifest_passes_best_practices() -> None:
+    clean_k8s = "\n".join(
+        [
+            "apiVersion: apps/v1",
+            "kind: Deployment",
+            "metadata:",
+            "  name: web-app",
+            "spec:",
+            "  replicas: 2",
+            "  template:",
+            "    spec:",
+            "      containers:",
+            "        - name: api",
+            "          image: ghcr.io/example/api@sha256:0123456789abcdef",
+            "          resources:",
+            "            requests:",
+            '              cpu: "100m"',
+            '              memory: "128Mi"',
+            "            limits:",
+            '              cpu: "250m"',
+            '              memory: "256Mi"',
+            "          livenessProbe:",
+            "            httpGet:",
+            "              path: /health",
+            "              port: 8000",
+            "          readinessProbe:",
+            "            httpGet:",
+            "              path: /health",
+            "              port: 8000",
+        ]
+    )
+    empty_trivy = subprocess.CompletedProcess(
+        args=["trivy"], returncode=0, stdout='{"Results": []}', stderr=""
+    )
+
+    with patch("backend.app.scanner.subprocess.run", return_value=empty_trivy):
+        response = client.post(
+            "/scan",
+            json={"file_type": "kubernetes", "content": clean_k8s},
+        )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["optimizations"] == []
+    assert body["score"] == 100
+    assert body["grade"] == "A"

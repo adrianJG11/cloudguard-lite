@@ -6,7 +6,15 @@ MAX_DOCKERFILE_BYTES = 50 * 1024  # 50 KB
 
 SeverityLevel = Literal["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"]
 FileType = Literal["dockerfile", "terraform", "kubernetes"]
-OptimizationCategory = Literal["CACHING", "IMAGE_SIZE", "LAYERS", "RUNTIME"]
+OptimizationCategory = Literal[
+    "CACHING",
+    "IMAGE_SIZE",
+    "LAYERS",
+    "RUNTIME",
+    "RELIABILITY",
+    "MAINTAINABILITY",
+    "COST",
+]
 OptimizationImpact = Literal["HIGH", "MEDIUM", "LOW"]
 ScoreGrade = Literal["A", "B", "C", "D", "F"]
 
@@ -65,9 +73,9 @@ class OptimizationTip(BaseModel):
     title: str = Field(..., description="Resumen de la mejora recomendada.")
     category: OptimizationCategory = Field(..., description="Área de optimización afectada.")
     impact: OptimizationImpact = Field(..., description="Impacto estimado en velocidad o tamaño.")
-    line: int | None = Field(default=None, ge=1, description="Número de línea en el Dockerfile.")
-    description: str = Field(..., description="Explicación del problema de rendimiento o tamaño.")
-    resolution: str = Field(..., description="Cambio concreto recomendado para optimizar el Dockerfile.")
+    line: int | None = Field(default=None, ge=1, description="Número de línea en el archivo IaC.")
+    description: str = Field(..., description="Explicación del problema de rendimiento, fiabilidad o coste.")
+    resolution: str = Field(..., description="Cambio concreto recomendado para optimizar el archivo IaC.")
 
 
 class ScanResponse(BaseModel):

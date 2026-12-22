@@ -4,7 +4,7 @@ A lightweight Infrastructure as Code scanner for Dockerfiles, Terraform, and Kub
 
 ## Overview
 
-CloudGuard Lite provides a web interface and REST API for auditing IaC files before deployment. Users paste or drag and drop a `Dockerfile`, Terraform (`.tf`), or Kubernetes (`.yaml`) manifest to run static security checks with Trivy alongside a custom static analyzer for Dockerfile layer caching, image size, and runtime configuration. Each scan returns structured findings, optimization rules with line numbers, an overall score (`0–100`, grade `A–F`), and exportable Markdown or JSON reports.
+CloudGuard Lite provides a web interface and REST API for auditing IaC files before deployment. Users paste or drag and drop a `Dockerfile`, Terraform (`.tf`), or Kubernetes (`.yaml`) manifest to run static security checks with Trivy alongside a custom static analyzer covering Dockerfile optimization (`OPT001`–`OPT007`), Terraform reliability/cost practices (`TF001`–`TF003`), and Kubernetes workload best practices (`K8S001`–`K8S004`). Each scan returns structured findings, actionable tips with line numbers, an overall score (`0–100`, grade `A–F`), and exportable Markdown or JSON reports.
 
 ![CloudGuard Lite scan results](docs/screenshot.png)
 
@@ -19,6 +19,15 @@ CloudGuard Lite provides a web interface and REST API for auditing IaC files bef
   - `OPT005`: Three or more consecutive `RUN` instructions that can be chained.
   - `OPT006`: Build tools (`gcc`, `build-essential`, `git`, etc.) kept in the final stage.
   - `OPT007`: Missing `PYTHONUNBUFFERED=1` in Python final images.
+- **Terraform Best-Practice Rules (`TF001`–`TF003`)**:
+  - `TF001`: Missing `required_version` in `terraform` block or unpinned `provider` without `required_providers`.
+  - `TF002`: Unbounded CloudWatch log retention (`aws_cloudwatch_log_group` without `retention_in_days`) or `aws_ecr_repository` without an `aws_ecr_lifecycle_policy`.
+  - `TF003`: Destructive stateful settings (`force_destroy = true` on `aws_s3_bucket`, `skip_final_snapshot = true` on `aws_db_instance` / `aws_rds_cluster`).
+- **Kubernetes Best-Practice Rules (`K8S001`–`K8S004`)**:
+  - `K8S001`: Container missing `resources.requests` and/or `resources.limits`.
+  - `K8S002`: Long-running workload container missing `livenessProbe` or `readinessProbe`.
+  - `K8S003`: Container image using `:latest` or omitting an explicit tag/digest.
+  - `K8S004`: `Deployment` or `StatefulSet` configured with `replicas: 1`.
 - **Health Scoring & Export**: Weighted `0–100` score and `A–F` grade combining Trivy severity counts and optimization impact, with client-side Markdown and JSON export.
 - **Application Hardening**:
   - Strict UTF-8 payload validation (50 KB max) and fixed-filename allowlist (`Dockerfile`, `main.tf`, `manifest.yaml`) to prevent path traversal.
@@ -34,13 +43,13 @@ CloudGuard Lite provides a web interface and REST API for auditing IaC files bef
 flowchart LR
     Web["Web UI (HTML + Vanilla JS)"] -->|"POST /scan"| API["FastAPI Backend\nValidation, Rate Limit & Headers"]
     API -->|"<= 50 KB UTF-8\nAllowlisted filename"| Trivy["trivy config\nIsolated temp dir (15s timeout)"]
-    API -->|"Dockerfile only"| Opt["optimizer.py\nRules OPT001-OPT007 & Scoring"]
+    API -->|"Dockerfile, Terraform,\nKubernetes"| Opt["optimizer.py\nOPT001-007, TF001-003, K8S001-004\n& Scoring"]
     Trivy --> API
     Opt --> API
     API -->|"JSON response"| Web
 ```
 
-Each scan request is validated by Pydantic before touching disk. The backend writes the payload into a short-lived temporary directory under a fixed allowlisted filename, invokes `trivy config --format json` without a shell, and (for Dockerfiles) runs the static parser in `optimizer.py`. Both results are merged into a single scored response.
+Each scan request is validated by Pydantic before touching disk. The backend writes the payload into a short-lived temporary directory under a fixed allowlisted filename, invokes `trivy config --format json` without a shell, and runs the static analyzer in `optimizer.py` for the selected IaC format. Both results are merged into a single scored response.
 
 ## Tech Stack
 
@@ -170,7 +179,7 @@ terraform destroy -var="image_tag=<commit_sha>"
 │   │   ├── main.py          # FastAPI app, routes, rate limiter, security headers, JSON logging
 │   │   ├── schemas.py       # Pydantic models, 50 KB UTF-8 limit, file_type allowlist
 │   │   ├── scanner.py       # Trivy subprocess wrapper in TemporaryDirectory
-│   │   └── optimizer.py     # Dockerfile rules (OPT001-OPT007) and A-F scoring
+│   │   └── optimizer.py     # IaC rules (OPT001-007, TF001-003, K8S001-004) and A-F scoring
 │   └── tests/
 │       └── test_api.py      # API, validation, rate limit, and mocked Trivy tests
 ├── frontend/

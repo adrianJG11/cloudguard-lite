@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from .optimizer import analyze_dockerfile_optimizations, calculate_health_score
+from .optimizer import analyze_iac_optimizations, calculate_health_score
 from .scanner import (
     ScanExecutionError,
     ScanTimeoutError,
@@ -184,11 +184,7 @@ def scan(request: ScanRequest, http_request: Request) -> ScanResponse:
             detail=str(exc),
         ) from exc
 
-    optimizations = (
-        analyze_dockerfile_optimizations(request.content)
-        if request.file_type == "dockerfile"
-        else []
-    )
+    optimizations = analyze_iac_optimizations(request.content, file_type=request.file_type)
     score, grade = calculate_health_score(security_result.severity_counts, optimizations)
     duration_ms = round((time.perf_counter() - started_at) * 1000, 1)
 
